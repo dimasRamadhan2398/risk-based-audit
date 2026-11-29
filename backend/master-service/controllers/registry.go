@@ -21,6 +21,7 @@ import (
 	locationCtrl "master-service/controllers/location"
 	mitigationActionCtrl "master-service/controllers/mitigation_action"
 	orgLevelCtrl "master-service/controllers/org_level"
+	regionCtrl "master-service/controllers/region"
 	riskCategoryCtrl "master-service/controllers/risk_category"
 	riskCauseCtrl "master-service/controllers/risk_cause"
 	riskEffectCtrl "master-service/controllers/risk_effect"
@@ -59,6 +60,7 @@ type IControllerRegistry interface {
 	GetLikelihood() likelihoodCtrl.LikelihoodControllerInterface
 	GetLocation() locationCtrl.LocationControllerInterface
 	GetMitigationAction() mitigationActionCtrl.MitigationActionControllerInterface
+	GetRegion() regionCtrl.RegionControllerInterface
 	GetRiskCause() riskCauseCtrl.RiskCauseControllerInterface
 	GetRiskCategory() riskCategoryCtrl.RiskCategoryControllerInterface
 	GetRiskEffect() riskEffectCtrl.RiskEffectControllerInterface
@@ -136,6 +138,9 @@ func (r *Registry) GetLocation() locationCtrl.LocationControllerInterface {
 }
 func (r *Registry) GetMitigationAction() mitigationActionCtrl.MitigationActionControllerInterface {
 	return mitigationActionCtrl.NewMitigationActionController(r.service.GetMitigationAction(), r.validator)
+}
+func (r *Registry) GetRegion() regionCtrl.RegionControllerInterface {
+	return regionCtrl.NewRegionController(r.service.GetRegion(), r.validator)
 }
 func (r *Registry) GetRiskCause() riskCauseCtrl.RiskCauseControllerInterface {
 	return riskCauseCtrl.NewRiskCauseController(r.service.GetRiskCause(), r.validator)

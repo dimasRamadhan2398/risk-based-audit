@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -372,6 +373,27 @@ func (d *Dataset) ResolveRegency(value, provinceCode string) (r Regency, ok bool
 		}
 	}
 	return candidates[0], true, false
+}
+
+// ShortRegencyCandidates returns the active regencies of provinceCode whose
+// name is value with "Kota " or "Kabupaten " added in front ("Surabaya" ->
+// "Kota Surabaya"), sorted by name. More than one result means the short
+// name is ambiguous (e.g. "Bandung": Kabupaten Bandung and Kota Bandung).
+func (d *Dataset) ShortRegencyCandidates(value, provinceCode string) []Regency {
+	short := Normalize(value)
+	if short == "" || provinceCode == "" {
+		return nil
+	}
+	var out []Regency
+	for _, prefix := range []string{"Kabupaten ", "Kota "} {
+		for _, i := range d.regencyByName[Normalize(prefix+short)] {
+			if r := d.regencies[i]; r.ProvinceCode == provinceCode {
+				out = append(out, r)
+			}
+		}
+	}
+	sort.Slice(out, func(a, b int) bool { return out[a].Name < out[b].Name })
+	return out
 }
 
 // ResolveCountry matches an active country by alpha-2, alpha-3, English or

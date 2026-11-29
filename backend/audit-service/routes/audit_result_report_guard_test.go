@@ -207,4 +207,36 @@ func TestAuditResultReportApprovalRoles(t *testing.T) {
 			t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
 		}
 	})
+
+	remaining := func(t *testing.T, id string) int64 {
+		t.Helper()
+		var n int64
+		if err := db.Model(&models.AuditResultReport{}).Where("id = ?", id).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// approvers[0] is ADMIN
+	for _, tc := range append(others, approvers[1:]...) {
+		t.Run("cannot delete: "+tc.name, func(t *testing.T) {
+			id := newReport(t, "Draft")
+			if w := send(http.MethodDelete, "/api/v1/audit-result-reports/"+id, "", tc.roles...); w.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403; body = %s", w.Code, w.Body.String())
+			}
+			if got := remaining(t, id); got != 1 {
+				t.Errorf("remaining count = %d, want 1", got)
+			}
+		})
+	}
+
+	t.Run("admin can delete", func(t *testing.T) {
+		id := newReport(t, "Draft")
+		if w := send(http.MethodDelete, "/api/v1/audit-result-reports/"+id, "", "ADMIN"); w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
+		}
+		if got := remaining(t, id); got != 0 {
+			t.Errorf("remaining count = %d, want 0", got)
+		}
+	})
 }

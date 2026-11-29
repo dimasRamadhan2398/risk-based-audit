@@ -34,6 +34,8 @@ func (s *stubAccounts) LinkEmployee(_ context.Context, _, code, _ string) error 
 	s.linked = append(s.linked, code)
 	return nil
 }
+func (s *stubAccounts) SetUserStatus(context.Context, string, bool, string) error { return nil }
+func (s *stubAccounts) DeleteUser(context.Context, string, bool, string) error    { return nil }
 
 // A non-company email (the reported gmail case) must get an account too.
 func TestCreate_AnyEmailGetsLinkedAccount(t *testing.T) {

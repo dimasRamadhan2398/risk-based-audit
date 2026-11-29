@@ -30,6 +30,7 @@ import {
   toListItems
 } from '~/utils/numberedList'
 import { getErrorCode, getErrorStatus, getUserErrorMessage, type TranslateFn } from '~/utils/error'
+import { normalizeRegionIds, normalizeRegionNames } from '~/utils/regionDisplay'
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -193,6 +194,8 @@ export const normalizeActivityPlanRow = (raw: Raw, index: number): ActivityPlanR
     totalMandays: num(raw.totalMandays),
     teamLeader: leader,
     pkatSupervisorName: str(raw.pkatSupervisorName),
+    regionIds: normalizeRegionIds(raw.regionIds),
+    regionNames: normalizeRegionNames(raw.regionNames),
     status: str(raw.status),
     inUse: raw.inUse === true,
     source: raw.source === 'snapshot' ? 'snapshot' : 'pkat'
@@ -274,6 +277,8 @@ export const normalizeAnnualActivityOption = (raw: Raw): AnnualActivityOption =>
     teamSize: num(raw.teamSize),
     totalMandays: num(raw.totalMandays),
     pkatSupervisorName: str(raw.pkatSupervisorName),
+    regionIds: normalizeRegionIds(raw.regionIds),
+    regionNames: normalizeRegionNames(raw.regionNames),
     available: raw.available !== false && !usedBy,
     usedBy,
     prefill: {
@@ -324,7 +329,9 @@ export const rowFromOption = (option: AnnualActivityOption): ActivityPlanRowForm
       schedule: option.schedule,
       teamSize: option.teamSize,
       totalMandays: option.totalMandays,
-      pkatSupervisorName: option.pkatSupervisorName
+      pkatSupervisorName: option.pkatSupervisorName,
+      regionIds: normalizeRegionIds(option.regionIds),
+      regionNames: normalizeRegionNames(option.regionNames)
     }
   }
 }
@@ -354,7 +361,9 @@ export const rowFromDetail = (row: ActivityPlanRow): ActivityPlanRowForm => ({
     schedule: row.schedule,
     teamSize: row.teamSize,
     totalMandays: row.totalMandays,
-    pkatSupervisorName: row.pkatSupervisorName
+    pkatSupervisorName: row.pkatSupervisorName,
+    regionIds: normalizeRegionIds(row.regionIds),
+    regionNames: normalizeRegionNames(row.regionNames)
   }
 })
 

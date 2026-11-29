@@ -139,7 +139,7 @@ var activityKeys = []string{
 	"id", "itemNumber", "activityCode", "name", "category", "auditUniverseId",
 	"riskName", "riskLevel", "departmentId", "department", "justification",
 	"auditObjective", "auditFocus", "timelineText", "auditorCount", "totalMandays",
-	"supervisorName",
+	"supervisorName", "regionIds", "regionNames",
 }
 
 func getPlan(t *testing.T, r *gin.Engine, id string) map[string]interface{} {

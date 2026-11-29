@@ -92,6 +92,11 @@ type Row struct {
 	PkatSupervisorName     string         `json:"pkatSupervisorName"`
 	Status                 string         `json:"status"`
 	InUse                  bool           `json:"inUse"`
+	// RegionIDs and RegionNames are the PKAT row's regions (live, same order;
+	// [] when the row has none or Source is "snapshot"). Head and branches
+	// come from master-service GET /regions/:id.
+	RegionIDs   []string `json:"regionIds"`
+	RegionNames []string `json:"regionNames"`
 	// Source is "pkat" when the PKAT-owned fields are live, "snapshot" when the
 	// PKAT or its row no longer exists and the saved snapshot is shown.
 	Source string `json:"source"`
@@ -168,6 +173,8 @@ type Option struct {
 	TeamSize           int             `json:"teamSize"`
 	TotalMandays       int             `json:"totalMandays"`
 	PkatSupervisorName string          `json:"pkatSupervisorName"`
+	RegionIDs          []string        `json:"regionIds"`
+	RegionNames        []string        `json:"regionNames"`
 	Available          bool            `json:"available"`
 	UsedBy             *UsedByRef      `json:"usedBy"`
 	Prefill            Prefill         `json:"prefill"`

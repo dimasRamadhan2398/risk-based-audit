@@ -19,7 +19,9 @@ import { useToastNotification } from '~/components/shared/ToastNotification.vue'
 import { useI18n } from '~/composables/useI18n';
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl';
 import { useEmployeeApi } from '~/composables/useEmployeeApi';
-import { extractErrorMessage, getUserErrorMessage } from '~/utils/error';
+import { extractErrorMessage, getErrorStatus, getUserErrorMessage } from '~/utils/error';
+import { useRegionApi } from '~/composables/useRegionApi';
+import { createRegionDetailCache, type RegionDetailState } from '~/utils/regionDisplay';
 import { viewDocumentInNewTab } from '~/utils/documentViewer';
 import {
   ACTIVITY_TYPE_LABEL_KEYS,
@@ -240,6 +242,23 @@ export const useActivityPlanStore = defineStore('activity-plan', () => {
   const auditKindItems = computed(() =>
     AUDIT_KIND_SUGGESTIONS.map(s => ({ value: s.value, label: t(s.labelKey) }))
   );
+
+  // Regions of the PKAT rows: name, head and branches come live from master-service
+  // GET /regions/:id (not copied into audit-service), loaded once per id and shared by all rows.
+  const regionDetails = reactive<Record<string, RegionDetailState>>({});
+  const regionCache = createRegionDetailCache(id => useRegionApi().getRegion(id), regionDetails);
+
+  /** Loads the regions not loaded yet; `force` retries the ones that failed. */
+  const loadRegionDetails = (ids: unknown, force = false) => regionCache.loadMany(ids, { force });
+
+  /** Message of a failed region load (404: the region was deleted in Master Data). */
+  const regionDetailError = (id: string): string => {
+    const entry = regionDetails[id];
+    if (!entry || entry.status !== 'error') return '';
+    return getErrorStatus(entry.error) === 404
+      ? t('auditActivityPlan.region.notFound')
+      : getUserErrorMessage(entry.error, t, { fallbackKey: 'auditActivityPlan.region.loadError' });
+  };
 
   const resetForm = () => {
     formState.value = emptyActivityPlanForm();
@@ -538,6 +557,8 @@ export const useActivityPlanStore = defineStore('activity-plan', () => {
     openModal, closeModal, handleEdit, loadEditing, setAnnualPlan, setActivityType,
     annualActivityOptions, optionsLoading, optionsError, fetchAnnualActivityOptions,
     addRowsFromOptions, removeRow, moveRow, validateStep, savePlan, handleDelete,
+    // regions of the PKAT rows
+    regionDetails, loadRegionDetails, regionDetailError,
     // attachments
     attachmentCategoryOptions, uploadAttachments, openAttachment
   };

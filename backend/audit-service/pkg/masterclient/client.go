@@ -1,4 +1,4 @@
-// Package masterclient reads companies and departments from this stack's
+// Package masterclient reads companies, departments, locations and regions from this stack's
 // master-service on behalf of the caller.
 //
 // master-service requires a JWT on every /api/v1 route and audit-service has

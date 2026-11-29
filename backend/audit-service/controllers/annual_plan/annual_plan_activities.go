@@ -21,11 +21,22 @@ import (
 // fails validation.
 const errCodeActivityInvalid = "ANNUAL_PLAN_ACTIVITY_INVALID"
 
-// PrepareOnCreate is the create hook for /annual-audit-plans. It runs the code
-// and status hook, then checks the plan header and gives every activity row a
-// stable id.
+// PrepareOnCreate is the create hook for /annual-audit-plans. It checks the
+// status, the plan header and the rows, resolves the rows' regions against
+// master-service (resolveRegions), assigns the plan code and gives every
+// activity row a stable id. The region lookups run before the code is
+// reserved, so the code counter is not held during the calls.
 func PrepareOnCreate(tx *gorm.DB, entity interface{}) error {
-	if err := AssignCodeAndValidateStatusOnCreate(tx, entity); err != nil {
+	return prepareOnCreate(tx, entity, defaultRegions())
+}
+
+// PrepareOnCreateWith is PrepareOnCreate with regions as the region source.
+func PrepareOnCreateWith(regions RegionGetter) func(tx *gorm.DB, entity interface{}) error {
+	return func(tx *gorm.DB, entity interface{}) error { return prepareOnCreate(tx, entity, regions) }
+}
+
+func prepareOnCreate(tx *gorm.DB, entity interface{}, regions RegionGetter) error {
+	if err := ValidateStatusOnCreate(tx, entity); err != nil {
 		return err
 	}
 	plan, ok := entity.(*models.AuditAnnual)
@@ -36,6 +47,12 @@ func PrepareOnCreate(tx *gorm.DB, entity interface{}) error {
 		return err
 	}
 	if err := validateActivities(plan.Activities); err != nil {
+		return err
+	}
+	if err := resolveRegions(tx, regions, plan.Activities, nil); err != nil {
+		return err
+	}
+	if err := AssignCodeOnCreate(tx, entity); err != nil {
 		return err
 	}
 	assignActivityIDs(plan.Activities)
@@ -52,8 +69,22 @@ func PrepareOnCreate(tx *gorm.DB, entity interface{}) error {
 // row are preserved when sent empty, and removing a row an Audit Activity Plan
 // holds (409 ANNUAL_PLAN_ACTIVITY_IN_USE) or changing its category so that it
 // no longer fits that plan (409 ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT) is refused.
+// Before those checks the rows' regions are resolved (resolveRegions): a row
+// keeps the stored names of the regions it already had, new regions are
+// checked against master-service.
 // The header activityType is deprecated; it is still validated for old clients.
 func PrepareOnUpdate(tx *gorm.DB, existing interface{}, columns map[string]interface{}) error {
+	return prepareOnUpdate(tx, existing, columns, defaultRegions())
+}
+
+// PrepareOnUpdateWith is PrepareOnUpdate with regions as the region source.
+func PrepareOnUpdateWith(regions RegionGetter) func(tx *gorm.DB, existing interface{}, columns map[string]interface{}) error {
+	return func(tx *gorm.DB, existing interface{}, columns map[string]interface{}) error {
+		return prepareOnUpdate(tx, existing, columns, regions)
+	}
+}
+
+func prepareOnUpdate(tx *gorm.DB, existing interface{}, columns map[string]interface{}, regions RegionGetter) error {
 	if err := ValidateStatusOnUpdate(tx, existing, columns); err != nil {
 		return err
 	}
@@ -78,12 +109,19 @@ func PrepareOnUpdate(tx *gorm.DB, existing interface{}, columns map[string]inter
 		return err
 	}
 	assignActivityIDs(rows)
-	// Keep the deprecated RKA fields the PKAT form no longer sends, and refuse
-	// to drop or retype a row an Audit Activity Plan holds.
 	plan, ok := existing.(*models.AuditAnnual)
 	if !ok {
 		return fmt.Errorf("annualplan: unexpected entity %T", existing)
 	}
+	prior := priorRows(plan)
+	// Regions first: the lookups call master-service, and the checks below lock
+	// the plan row. A row sent without the regionIds key keeps its stored regions.
+	keepOmittedRegions(rows, regionKeySent(body, len(rows)), prior)
+	if err := resolveRegions(tx, regions, rows, prior); err != nil {
+		return err
+	}
+	// Keep the deprecated RKA fields the PKAT form no longer sends, and refuse
+	// to drop or retype a row an Audit Activity Plan holds.
 	if err := form.PrepareAnnualPlanRows(tx, plan.ID, rows); err != nil {
 		return err
 	}
@@ -93,7 +131,7 @@ func PrepareOnUpdate(tx *gorm.DB, existing interface{}, columns map[string]inter
 	if y, ok := yearFromColumn(columns["year"]); ok {
 		year = y
 	}
-	fillSnapshots(tx, year, rows, &annual_plan_sync.Prior{Year: plan.Year, Rows: priorRows(plan)})
+	fillSnapshots(tx, year, rows, &annual_plan_sync.Prior{Year: plan.Year, Rows: prior})
 	out, err := json.Marshal(rows)
 	if err != nil {
 		return err

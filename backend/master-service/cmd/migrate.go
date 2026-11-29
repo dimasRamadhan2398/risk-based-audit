@@ -10,6 +10,7 @@ import (
 	"master-service/pkg/database"
 	"master-service/pkg/database/officestructure"
 	"master-service/pkg/database/orgstructure"
+	"master-service/pkg/database/regions"
 	"master-service/pkg/database/seeders"
 	"master-service/pkg/logger"
 	"master-service/services"
@@ -223,6 +224,11 @@ func migrateAll(db *gorm.DB) error {
 	if err := officestructure.Migrate(db); err != nil {
 		return err
 	}
+	// Region master (docs/region-master-plan.md): every tenant, additive. No
+	// rows are seeded here; see `master seed-regions`.
+	if err := regions.Migrate(db); err != nil {
+		return err
+	}
 	flexible := cfg != nil && cfg.OrgStructure.FlexibleRequested()
 	if flexible {
 		fmt.Println("ORG_STRUCTURE_MODE=flexible: applying org structure schema")
@@ -425,5 +431,6 @@ func dropAllTables(db *gorm.DB) error {
 		&models.JobRole{},
 		&models.Company{},
 		&models.Location{},
+		&models.Region{}, // after locations: locations.region_id references it
 	)
 }

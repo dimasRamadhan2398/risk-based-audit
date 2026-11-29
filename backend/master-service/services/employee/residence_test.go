@@ -2,6 +2,7 @@ package employee
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"master-service/models"
@@ -54,6 +55,30 @@ func TestCreate_ResidenceUnknownRejected(t *testing.T) {
 	fields = residenceFields(t, func() error { _, err := svc.Create(base.NewBaseService(), e); return err }())
 	if fields["residence_city"] != apperrors.FieldInvalidOption {
 		t.Fatalf("fields = %v", fields)
+	}
+}
+
+// Residence shares pkg/reference CheckRegion, so the short-name rule of
+// docs/region-master-plan.md 3.2 applies here too.
+func TestCreate_ResidenceShortCityName(t *testing.T) {
+	svc := NewEmployeeService(newFakeRepo())
+	e := baseEmployee("EMP-0105")
+	e.ResidenceProvince = "Jawa Timur"
+	e.ResidenceCity = "Surabaya"
+	got, err := svc.Create(base.NewBaseService(), e)
+	if err != nil || got.ResidenceCity != "Kota Surabaya" {
+		t.Fatalf("short name: %v / %+v", err, got)
+	}
+
+	e = baseEmployee("EMP-0106")
+	e.ResidenceProvince = "Jawa Barat"
+	e.ResidenceCity = "Bandung"
+	_, err = svc.Create(base.NewBaseService(), e)
+	if f := residenceFields(t, err); f["residence_city"] != apperrors.FieldInvalidOption {
+		t.Fatalf("fields = %v", f)
+	}
+	if appErr, _ := apperrors.As(err); !strings.Contains(appErr.Message, "Kota Bandung") || !strings.Contains(appErr.Message, "Kabupaten Bandung") {
+		t.Fatalf("message = %q", appErr.Message)
 	}
 }
 

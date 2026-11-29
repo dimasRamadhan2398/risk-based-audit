@@ -26,7 +26,12 @@
 #                        chars) and printed ONLY in the final @@RESULT line.
 #   --empty-data         Migrate only, no demo records (default)
 #   --with-demo-data     Also run the demo seeders
-#   --no-email           Do not create a Resend sending key (step 6 is skipped).
+#   --region-preset <p>  Initial region list (master-service `regions`): none
+#                        (default) | domestic | international | mixed. Seed data
+#                        only, run in step 4 as `./master seed-regions --preset <p>`
+#                        (idempotent by code). An image without that command logs
+#                        a warning and onboarding continues.
+#   --no-email          Do not create a Resend sending key (step 6 is skipped).
 #                        Alias: --skip-email
 #   --skip-start         Provision everything but leave the stack stopped
 #   --health-timeout <s> Seconds step 8 waits for Kong + auth-service (default 120)
@@ -232,6 +237,7 @@ DRY_RUN_FAIL=""
 DRY_RUN_DELAY=${DRY_RUN_DELAY:-0.5}
 IC_LHA_DUE_DAYS=""
 IC_MGMT_RESPONSE_DUE_DAYS=""
+REGION_PRESET="none"
 
 set_opt() {  # set_opt <flag> <value>
     case $1 in
@@ -245,6 +251,7 @@ set_opt() {  # set_opt <flag> <value>
         --dry-run-fail)              DRY_RUN_FAIL=$2 ;;
         --ic-lha-due-days)           IC_LHA_DUE_DAYS=$2 ;;
         --ic-mgmt-response-due-days) IC_MGMT_RESPONSE_DUE_DAYS=$2 ;;
+        --region-preset)             REGION_PRESET=$2 ;;
         *) die "unknown option: $1" ;;
     esac
 }
@@ -259,7 +266,7 @@ while [ $# -gt 0 ]; do
         --no-email|--skip-email) PROVISION_EMAIL=false ;;
         --allow-no-tls)   ALLOW_NO_TLS=true ;;
         --progress|--dry-run) ;;  # read above
-        --fe-port|--api-port|--kong-port|--domain|--base-domain|--admin-name|--admin-email|--health-timeout|--dry-run-fail|--ic-lha-due-days|--ic-mgmt-response-due-days)
+        --fe-port|--api-port|--kong-port|--domain|--base-domain|--admin-name|--admin-email|--health-timeout|--dry-run-fail|--ic-lha-due-days|--ic-mgmt-response-due-days|--region-preset)
             [ $# -ge 2 ] || die "$1 needs a value"
             set_opt "$1" "$2"
             shift ;;
@@ -317,6 +324,10 @@ valid_due_days() { [[ "$1" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$1" -le 365 ]; }
     || die "--ic-lha-due-days must be a whole number of days between 1 and 365 (got '$IC_LHA_DUE_DAYS')"
 [ -z "$IC_MGMT_RESPONSE_DUE_DAYS" ] || valid_due_days "$IC_MGMT_RESPONSE_DUE_DAYS" \
     || die "--ic-mgmt-response-due-days must be a whole number of days between 1 and 365 (got '$IC_MGMT_RESPONSE_DUE_DAYS')"
+case $REGION_PRESET in
+    none|domestic|international|mixed) ;;
+    *) die "--region-preset must be one of: none, domestic, international, mixed (got '$REGION_PRESET')" ;;
+esac
 if [ -n "$DRY_RUN_FAIL" ]; then
     [ "$DRY_RUN" = true ] || die "--dry-run-fail only works together with --dry-run"
     [ "$(step_no "$DRY_RUN_FAIL")" -gt 0 ] || die "--dry-run-fail: unknown step '$DRY_RUN_FAIL' (one of: ${STEP_KEYS[*]})"
@@ -403,8 +414,13 @@ if [ "$DRY_RUN" = true ]; then
         "would write backend/tenants/${SLUG} (frontend port ${FE_PORT}, API port ${KONG_PORT})"
     dry_step databases "Creating rb_audit_{auth,audit,master,risk}_${SLUG}" "would create 4 databases"
     dry_step build "Building 6 images (tag ${DRY_TAG})" "would build 6 images"
-    dry_step migrate "Running migrations and seeders" \
-        "would migrate 4 databases and create admin '${ADMIN_USERNAME}'$([ -n "$ADMIN_EMAIL" ] && echo " <${ADMIN_EMAIL}>")$([ "$EMPTY_DATA" = false ] && echo " plus demo data")"
+    if [ "$REGION_PRESET" = none ]; then
+        DRY_REGIONS="; region preset none: no regions seeded"
+    else
+        DRY_REGIONS="; would seed regions (preset ${REGION_PRESET})"
+    fi
+    dry_step migrate "Running migrations and seeders (region preset ${REGION_PRESET})" \
+        "would migrate 4 databases and create admin '${ADMIN_USERNAME}'$([ -n "$ADMIN_EMAIL" ] && echo " <${ADMIN_EMAIL}>")$([ "$EMPTY_DATA" = false ] && echo " plus demo data")${DRY_REGIONS}"
     dry_step storage "Creating ${STORAGE_DIR}" "would create the evidence storage silo"
     if [ "$IS_LOCAL" = true ]; then
         dry_skip email "local mode: email is not provisioned"
@@ -546,6 +562,7 @@ echo "    Ports      : frontend $FE_PORT | Kong $KONG_PORT | Redis DB $REDIS_DB"
 echo "    Storage    : $STORAGE_DIR"
 echo "    Data state : $([ "$EMPTY_DATA" = true ] && echo "clean / empty" || echo "demo pre-seeded")"
 echo "    IC due     : LHA ${IC_LHA_DUE_DAYS}d | management response ${IC_MGMT_RESPONSE_DUE_DAYS}d"
+echo "    Regions    : preset ${REGION_PRESET}"
 echo "    Images     : rb_audit_tenant_${SLUG}_*:${IMAGE_TAG}"
 
 step_done "Stack generated in backend/tenants/${SLUG} (frontend port ${FE_PORT}, API port ${KONG_PORT}, Redis DB ${REDIS_DB})"
@@ -695,6 +712,27 @@ else
     run_svc "risk-service-${SLUG}"   ./risk seed
 fi
 
+# Initial region list (docs/region-master-plan.md, section 5). Seed data only:
+# `./master seed-regions` is idempotent by code, so re-onboarding never
+# overwrites regions the tenant admin has edited. It runs after master migrate
+# and the demo seed. Older master images lack the command; probe the root help
+# (captured first, as for the risk catalogs) and continue with a warning.
+REGION_STATUS="not seeded"
+if [ "$REGION_PRESET" != none ]; then
+    MASTER_HELP=$(run_svc "master-service-${SLUG}" ./master --help 2>/dev/null || true)
+    if grep -qE '^[[:space:]]+seed-regions([[:space:]]|$)' <<<"$MASTER_HELP"; then
+        echo "    -> seeding regions (preset ${REGION_PRESET})..."
+        run_svc "master-service-${SLUG}" ./master seed-regions --preset "$REGION_PRESET"
+        REGION_STATUS="seeded"
+    else
+        REGION_STATUS="missing"
+        echo "    ! this master-service image has no 'seed-regions' command: region preset"
+        echo "      '${REGION_PRESET}' was NOT applied. After deploying a master image that has it, run:"
+        echo "      docker compose --project-directory backend/tenants/${SLUG} --env-file backend/tenants/${SLUG}/.env \\"
+        echo "        run --rm --no-deps master-service-${SLUG} ./master seed-regions --preset ${REGION_PRESET}"
+    fi
+fi
+
 # Kafka topic for this tenant's Audit Universe events. The broker is shared, so
 # the compose file sets KAFKA_TOPIC_PREFIX=${SLUG} on risk-service and
 # audit-service. Not fatal — a missing Kafka container only delays the topic
@@ -722,6 +760,10 @@ else
 fi
 [ "$EMPTY_DATA" = true ] || MIGRATE_MSG+="; demo data seeded"
 [ "$CATALOG_STATUS" = seeded ] || MIGRATE_MSG+="; WARNING: risk catalogs missing"
+case $REGION_STATUS in
+    seeded)  MIGRATE_MSG+="; regions seeded (preset ${REGION_PRESET})" ;;
+    missing) MIGRATE_MSG+="; WARNING: region preset ${REGION_PRESET} not applied (master image has no seed-regions)" ;;
+esac
 step_done "$MIGRATE_MSG"
 
 # ── [5/9] Provision the dedicated storage silo ───────────────────────────────
@@ -950,6 +992,7 @@ echo "   Databases    : rb_audit_{auth,audit,master,risk}_${SLUG}"
 echo "   Redis DB     : ${REDIS_DB} (isolated logical index)"
 echo "   Kafka        : topic ${KAFKA_TOPIC}, group audit-service-annual-plan-sync-${SLUG}"
 echo "   Risk catalogs: ${CATALOG_STATUS}"
+echo "   Regions      : preset ${REGION_PRESET} ($REGION_STATUS)"
 echo "   IC thresholds: LHA ${IC_LHA_DUE_DAYS} days, management response ${IC_MGMT_RESPONSE_DUE_DAYS} days"
 echo "   Storage Silo : ${STORAGE_DIR}"
 echo "   Email Svc    : ${EMAIL_STATUS}"

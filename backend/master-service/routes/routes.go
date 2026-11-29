@@ -123,6 +123,18 @@ func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegist
 		locations.DELETE("/:id", controller.GetLocation().Delete)
 	}
 
+	// Region master (docs/region-master-plan.md 2.2): any authenticated
+	// non-VIEWER reads, masterDataWriters write.
+	regions := api.Group("/regions")
+	regions.Use(middleware.RequireAnyRoleOnWrites(masterDataWriters...))
+	{
+		regions.GET("", controller.GetRegion().List)
+		regions.GET("/:id", controller.GetRegion().FindById)
+		regions.POST("", controller.GetRegion().Create)
+		regions.PUT("/:id", controller.GetRegion().Update)
+		regions.DELETE("/:id", controller.GetRegion().Delete)
+	}
+
 	// Reference data (provinces, kabupaten/kota, countries) embedded in the
 	// binary; read-only, so GET only. Same auth + VIEWER rule as the group.
 	refData := referenceCtrl.New(reference.MustDefault())

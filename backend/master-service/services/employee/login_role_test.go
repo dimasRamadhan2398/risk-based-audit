@@ -30,6 +30,8 @@ func (f *fakeAccounts) CreateUser(_ context.Context, in authclient.CreateUserInp
 	return &authclient.CreatedUser{Username: in.Username}, nil
 }
 func (f *fakeAccounts) LinkEmployee(context.Context, string, string, string) error { return nil }
+func (f *fakeAccounts) SetUserStatus(context.Context, string, bool, string) error  { return nil }
+func (f *fakeAccounts) DeleteUser(context.Context, string, bool, string) error     { return nil }
 
 type fakeJobRoles map[uuid.UUID]*models.JobRole
 

@@ -66,7 +66,9 @@ describe('Formulir Rencana Kegiatan Audit: activity row payload', () => {
       timelineText: 'Q1 2026',
       auditorCount: 3,
       totalMandays: 30,
-      supervisorName: 'Budi Santoso, CIA'
+      supervisorName: 'Budi Santoso, CIA',
+      // Always sent as an array (the server keeps stored regions only when the key is missing)
+      regionIds: []
     })
   })
 

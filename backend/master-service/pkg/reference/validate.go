@@ -1,6 +1,7 @@
 package reference
 
 import (
+	"fmt"
 	"strings"
 
 	apperrors "master-service/pkg/errors"
@@ -19,8 +20,31 @@ import (
 // list, so records saved before validation existed can still be edited.
 // Legacy values are never used for the city-in-province check.
 //
+// Short city names (docs/region-master-plan.md 3.2): when a province is
+// chosen and the city does not match one of its regencies as typed, "Kota " and
+// "Kabupaten " are tried in front of it. Exactly one match is accepted and
+// stored in its canonical form ("Surabaya" -> "Kota Surabaya"); two matches
+// ("Bandung") are rejected as INVALID_OPTION and reported as an Ambiguity so
+// the caller can name the candidates. Without a resolvable province no short
+// name is resolved.
+//
 // Failures are added to fields: INVALID_OPTION when the value is not in the
 // list, MISMATCH when the city exists but not in the chosen province.
+
+// Ambiguity is a short city name that matches more than one regency of the
+// chosen province.
+type Ambiguity struct {
+	Key        string   // JSON field name
+	Value      string   // the value as typed
+	Province   string   // canonical province name
+	Candidates []string // canonical regency names, sorted
+}
+
+// Message is a human-readable error naming the candidates.
+func (a *Ambiguity) Message() string {
+	return fmt.Sprintf("City %q is ambiguous in %s: it can be %s. Choose one of them.",
+		strings.TrimSpace(a.Value), a.Province, strings.Join(a.Candidates, " or "))
+}
 
 // NameField is one column to check. Stored is nil on create.
 type NameField struct {
@@ -42,40 +66,55 @@ func (f NameField) legacy() bool {
 	return false
 }
 
-// CheckRegion validates a province/kabupaten-kota pair in place.
-func (d *Dataset) CheckRegion(province, city NameField, fields map[string]string) {
-	provinceCode := ""
+// CheckRegion validates a province/kabupaten-kota pair in place. It returns
+// a non-nil Ambiguity when the city was rejected because its short name
+// matches several regencies (fields then holds INVALID_OPTION for it).
+func (d *Dataset) CheckRegion(province, city NameField, fields map[string]string) *Ambiguity {
+	provinceCode, provinceName := "", ""
 	if strings.TrimSpace(*province.Value) == "" {
 		*province.Value = ""
 	} else if province.legacy() {
 		// Unchanged legacy text; still use it for the city check if it resolves.
 		if p, ok := d.ResolveProvince(*province.Value); ok {
-			provinceCode = p.Code
+			provinceCode, provinceName = p.Code, p.Name
 		}
 	} else if p, ok := d.ResolveProvince(*province.Value); ok {
 		*province.Value = p.Name
-		provinceCode = p.Code
+		provinceCode, provinceName = p.Code, p.Name
 	} else {
 		fields[province.Key] = apperrors.FieldInvalidOption
-		return // city membership cannot be judged against an invalid province
+		return nil // city membership cannot be judged against an invalid province
 	}
 
 	if strings.TrimSpace(*city.Value) == "" {
 		*city.Value = ""
-		return
+		return nil
 	}
 	if city.legacy() {
-		return
+		return nil
 	}
 	r, ok, inProvince := d.ResolveRegency(*city.Value, provinceCode)
-	switch {
-	case !ok:
-		fields[city.Key] = apperrors.FieldInvalidOption
-	case !inProvince:
-		fields[city.Key] = apperrors.FieldMismatch
-	default:
+	if ok && inProvince {
 		*city.Value = r.Name
+		return nil
 	}
+	if candidates := d.ShortRegencyCandidates(*city.Value, provinceCode); len(candidates) == 1 {
+		*city.Value = candidates[0].Name
+		return nil
+	} else if len(candidates) > 1 {
+		fields[city.Key] = apperrors.FieldInvalidOption
+		names := make([]string, len(candidates))
+		for i, c := range candidates {
+			names[i] = c.Name
+		}
+		return &Ambiguity{Key: city.Key, Value: *city.Value, Province: provinceName, Candidates: names}
+	}
+	if !ok {
+		fields[city.Key] = apperrors.FieldInvalidOption
+	} else {
+		fields[city.Key] = apperrors.FieldMismatch
+	}
+	return nil
 }
 
 // CheckCountry validates a country name in place. It reports whether the

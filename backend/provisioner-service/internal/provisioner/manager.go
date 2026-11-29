@@ -196,7 +196,7 @@ func (m *Manager) Create(req CreateRequest) (Job, error) {
 		Domain: req.Domain, FEPort: req.FEPort, APIPort: req.APIPort,
 		AdminName: req.AdminName, AdminEmail: req.AdminEmail,
 		WithDemoData: req.WithDemoData, ProvisionEmail: *req.ProvisionEmail, DryRun: req.DryRun,
-		AllowNoTLS: req.AllowNoTLS, HealthTimeout: req.HealthTimeout,
+		AllowNoTLS: req.AllowNoTLS, HealthTimeout: req.HealthTimeout, RegionPreset: req.RegionPreset,
 		CreatedBy: req.CreatedBy, CreatedAt: m.now(), Steps: initialSteps(),
 	}
 	j.RetryOf = taken.Retryable[req.Slug]

@@ -267,6 +267,8 @@ func GetByID(db *gorm.DB, modelName string, newEntity func() interface{}, preloa
 
 // CreateHook runs inside the create transaction, after binding and before the
 // INSERT. It may change entity. Returning an *errors.AppError sends that status.
+// Every hook can read the caller's Authorization header with
+// Authorization(tx.Statement.Context).
 type CreateHook func(tx *gorm.DB, entity interface{}) error
 
 // UpdateHook runs inside the update transaction, before the UPDATE. existing is
@@ -311,7 +313,7 @@ func CreateWithHooks(db *gorm.DB, modelName string, newEntity func() interface{}
 		}
 
 		if before != nil || after != nil {
-			if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := db.WithContext(hookContext(c)).Transaction(func(tx *gorm.DB) error {
 				if before != nil {
 					if err := before(tx, entity); err != nil {
 						return err
@@ -435,7 +437,7 @@ func UpdateWithHooks(db *gorm.DB, modelName string, newEntity func() interface{}
 		}
 
 		if before != nil || after != nil {
-			if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := db.WithContext(hookContext(c)).Transaction(func(tx *gorm.DB) error {
 				if before != nil {
 					if err := before(tx, existing, snakeData); err != nil {
 						return err

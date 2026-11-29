@@ -48,6 +48,8 @@ func decoratePlans(db *gorm.DB, plans []models.AuditAnnual) ([]annualPlanView, e
 		form.EnsureRowIDs(&plans[i])
 		acts := make([]annualActivityView, len(plans[i].Activities))
 		for j, a := range plans[i].Activities {
+			// Rows saved before regions existed have none: [] rather than null.
+			a.RegionIDs, a.RegionNames = form.StringsOrEmpty(a.RegionIDs), form.StringsOrEmpty(a.RegionNames)
 			acts[j] = annualActivityView{AnnualAuditActivity: a, ActivityPlanRef: usage.Refs[a.ID]}
 		}
 		out[i] = annualPlanView{AuditAnnual: plans[i], Activities: acts, IsUsed: usage.Used[plans[i].ID]}

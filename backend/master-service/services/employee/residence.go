@@ -11,7 +11,8 @@ const msgResidenceInvalid = "Residence province and city must be chosen from the
 // checkResidence validates residence_province/residence_city against the
 // embedded reference data and replaces them with the canonical names. existing
 // is the stored record on update (nil on create): its unchanged values are
-// accepted as they are. See pkg/reference/validate.go for the matching rules.
+// accepted as they are. See pkg/reference/validate.go for the matching rules
+// (including short city names such as "Surabaya" -> "Kota Surabaya").
 func checkResidence(employee, existing *models.Employee) error {
 	province := reference.NameField{Key: "residence_province", Value: &employee.ResidenceProvince}
 	city := reference.NameField{Key: "residence_city", Value: &employee.ResidenceCity}
@@ -20,9 +21,13 @@ func checkResidence(employee, existing *models.Employee) error {
 		city.Stored = &existing.ResidenceCity
 	}
 	fields := map[string]string{}
-	reference.MustDefault().CheckRegion(province, city, fields)
+	ambiguous := reference.MustDefault().CheckRegion(province, city, fields)
 	if len(fields) > 0 {
-		return apperrors.ValidationFailed(msgResidenceInvalid, fields)
+		msg := msgResidenceInvalid
+		if ambiguous != nil {
+			msg = ambiguous.Message()
+		}
+		return apperrors.ValidationFailed(msg, fields)
 	}
 	return nil
 }

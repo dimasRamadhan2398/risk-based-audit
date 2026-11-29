@@ -9,11 +9,27 @@ import type {
   Location,
   LocationFormState,
   CreateLocationRequest,
-  UpdateLocationRequest
+  UpdateLocationRequest,
+  Region
 } from '~/types/master'
 import { getUserErrorMessage } from '~/utils/error'
 import { useI18n } from '~/composables/useI18n'
 import { useLocationApi } from '~/composables/useLocationApi'
+import { useRegionApi } from '~/composables/useRegionApi'
+import {
+  buildRegionOptions,
+  coordinateToText,
+  parseCoordinate,
+  regionNameForLocation
+} from '~/utils/locationForm'
+
+/**
+ * The fields this form edits. The office-structure fields of LocationFormState
+ * (company, parent, level, ...) are deferred and left untouched by this form.
+ */
+export type LocationForm = Pick<LocationFormState,
+  'name' | 'address' | 'city' | 'province' | 'postal_code' | 'country'
+  | 'latitude' | 'longitude' | 'is_active' | 'region_id'>
 
 export const useLocationStore = defineStore('location', () => {
   // ============= State =============
@@ -26,23 +42,34 @@ export const useLocationStore = defineStore('location', () => {
   const showModal = ref(false)
   const isEditing = ref(false)
   const editingId = ref<string | null>(null)
+  /** The row being edited, to send region_id only when it changed. */
+  const editingOriginal = ref<Location | null>(null)
 
   const search = ref('')
 
+  // Regions for the picker and the list column (GET /regions)
+  const regions = ref<Region[]>([])
+  const regionsLoading = ref(false)
+  const regionsError = ref('')
+
   // Form State
-  const form = reactive<LocationFormState>({
+  const form = reactive<LocationForm>({
     name: '',
     address: '',
     city: '',
     province: '',
     postal_code: '',
     country: 'Indonesia',
-    is_active: true
+    latitude: '',
+    longitude: '',
+    is_active: true,
+    region_id: ''
   })
 
   // Table Columns
   const columns = computed<TableColumn<Location>[]>(() => [
     { accessorKey: 'name', header: t('masterData.location.columns.name') },
+    { accessorKey: 'region_name', header: t('masterData.region.locationForm.column') },
     { accessorKey: 'city', header: t('masterData.location.columns.city') },
     { accessorKey: 'province', header: t('masterData.location.columns.province') },
     { accessorKey: 'address', header: t('masterData.location.columns.address') },
@@ -55,7 +82,7 @@ export const useLocationStore = defineStore('location', () => {
     const q = search.value.trim().toLowerCase()
     if (!q) return locations.value
     return locations.value.filter((l) =>
-      [l.name, l.city, l.province, l.address].some((field) =>
+      [l.name, l.city, l.province, l.address, regionName(l)].some((field) =>
         (field || '').toLowerCase().includes(q)
       )
     )
@@ -68,7 +95,44 @@ export const useLocationStore = defineStore('location', () => {
     locations.value.filter((l) => l.is_active).map((l) => l.name)
   )
 
+  /** Region picker items: active regions plus the edited row's current one. */
+  const regionOptions = computed(() =>
+    buildRegionOptions(
+      regions.value,
+      form.region_id || editingOriginal.value?.region_id,
+      ` (${t('masterData.region.inactive')})`
+    )
+  )
+
+  /** Region name shown in the list ('' = none). */
+  const regionName = (location: Location): string => regionNameForLocation(location, regions.value)
+
   // ============= Actions =============
+
+  /**
+   * Load regions for the picker. Never throws: the branch form still works
+   * without them; regionsError tells the user why the picker is empty.
+   */
+  const fetchRegionOptions = async () => {
+    regionsLoading.value = true
+    regionsError.value = ''
+    try {
+      regions.value = await useRegionApi().getRegions()
+    } catch (error) {
+      console.error('Failed to fetch regions:', error)
+      regionsError.value = getUserErrorMessage(error, t, { fallbackKey: 'masterData.region.locationForm.loadFailed' })
+      regions.value = []
+    } finally {
+      regionsLoading.value = false
+    }
+  }
+
+  /** i18n key of a coordinate problem, or null. */
+  const coordinateError = (): string | null => {
+    if (parseCoordinate(form.latitude, 'latitude') === undefined) return 'masterData.region.locationForm.invalidLatitude'
+    if (parseCoordinate(form.longitude, 'longitude') === undefined) return 'masterData.region.locationForm.invalidLongitude'
+    return null
+  }
 
   const fetchLocations = async () => {
     loading.value = true
@@ -99,8 +163,11 @@ export const useLocationStore = defineStore('location', () => {
         province: form.province || undefined,
         postal_code: form.postal_code || undefined,
         country: form.country || 'Indonesia',
+        latitude: parseCoordinate(form.latitude, 'latitude') ?? null,
+        longitude: parseCoordinate(form.longitude, 'longitude') ?? null,
         is_active: form.is_active
       }
+      if (form.region_id) payload.region_id = form.region_id
 
       await api.createLocation(payload)
       await fetchLocations()
@@ -120,6 +187,8 @@ export const useLocationStore = defineStore('location', () => {
 
     try {
       const api = useLocationApi()
+      // The backend replaces these fields as a set, so they are always sent,
+      // including the coordinates (omitting them used to erase them).
       const payload: UpdateLocationRequest = {
         name: form.name || undefined,
         address: form.address || undefined,
@@ -127,7 +196,14 @@ export const useLocationStore = defineStore('location', () => {
         province: form.province || undefined,
         postal_code: form.postal_code || undefined,
         country: form.country || undefined,
+        latitude: parseCoordinate(form.latitude, 'latitude') ?? null,
+        longitude: parseCoordinate(form.longitude, 'longitude') ?? null,
         is_active: form.is_active
+      }
+      // region_id is partial: only send it when it changed (null clears it).
+      const nextRegionId = form.region_id || null
+      if (nextRegionId !== (editingOriginal.value?.region_id || null)) {
+        payload.region_id = nextRegionId
       }
 
       await api.updateLocation(id, payload)
@@ -169,12 +245,16 @@ export const useLocationStore = defineStore('location', () => {
     form.province = ''
     form.postal_code = ''
     form.country = 'Indonesia'
+    form.latitude = ''
+    form.longitude = ''
     form.is_active = true
+    form.region_id = ''
   }
 
   const openCreateModal = () => {
     isEditing.value = false
     editingId.value = null
+    editingOriginal.value = null
     resetForm()
     showModal.value = true
   }
@@ -182,6 +262,7 @@ export const useLocationStore = defineStore('location', () => {
   const handleEdit = (location: Location) => {
     isEditing.value = true
     editingId.value = location.id
+    editingOriginal.value = { ...location }
 
     form.name = location.name
     form.address = location.address || ''
@@ -189,7 +270,10 @@ export const useLocationStore = defineStore('location', () => {
     form.province = location.province || ''
     form.postal_code = location.postal_code || ''
     form.country = location.country || 'Indonesia'
+    form.latitude = coordinateToText(location.latitude)
+    form.longitude = coordinateToText(location.longitude)
     form.is_active = location.is_active
+    form.region_id = location.region_id || ''
 
     showModal.value = true
   }
@@ -198,6 +282,7 @@ export const useLocationStore = defineStore('location', () => {
     showModal.value = false
     isEditing.value = false
     editingId.value = null
+    editingOriginal.value = null
     errorMsg.value = ''
     resetForm()
   }
@@ -213,6 +298,11 @@ export const useLocationStore = defineStore('location', () => {
     }
     if (!form.city.trim()) {
       errorMsg.value = t('masterData.validation.locationCityRequired')
+      return false
+    }
+    const invalidCoordinate = coordinateError()
+    if (invalidCoordinate) {
+      errorMsg.value = t(invalidCoordinate)
       return false
     }
 
@@ -249,14 +339,20 @@ export const useLocationStore = defineStore('location', () => {
     search,
     form,
     columns,
+    regions,
+    regionsLoading,
+    regionsError,
 
     // Getters
     filteredLocations,
     total,
     branchNames,
+    regionOptions,
+    regionName,
 
     // Actions
     fetchLocations,
+    fetchRegionOptions,
     createLocation,
     updateLocation,
     deleteLocation,

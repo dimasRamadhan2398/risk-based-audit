@@ -29,7 +29,26 @@ type CreateRequest struct {
 	DryRun         bool   `json:"dry_run"`
 	AllowNoTLS     bool   `json:"allow_no_tls"`           // production only; true is rejected in local mode
 	HealthTimeout  *int   `json:"health_timeout_seconds"` // 30-900; omitted means the script default (120)
+	RegionPreset   string `json:"region_preset"`          // none (default) | domestic | international | mixed
 	CreatedBy      string `json:"created_by"`             // set by auth-service from the JWT
+}
+
+// Region presets (docs/region-master-plan.md, section 5). The script runs
+// `./master seed-regions --preset <p>` for every preset except none.
+const (
+	RegionPresetNone          = "none"
+	RegionPresetDomestic      = "domestic"
+	RegionPresetInternational = "international"
+	RegionPresetMixed         = "mixed"
+)
+
+// ValidRegionPreset reports whether p is one of the contract's presets.
+func ValidRegionPreset(p string) bool {
+	switch p {
+	case RegionPresetNone, RegionPresetDomestic, RegionPresetInternational, RegionPresetMixed:
+		return true
+	}
+	return false
 }
 
 // SlugPattern is the contract's slug rule (also enforced by generate-tenant-stack.sh).
@@ -178,6 +197,10 @@ func (r *CreateRequest) Normalize() {
 	r.AdminName = strings.TrimSpace(r.AdminName)
 	r.AdminEmail = strings.TrimSpace(r.AdminEmail)
 	r.CreatedBy = strings.TrimSpace(r.CreatedBy)
+	r.RegionPreset = strings.TrimSpace(r.RegionPreset)
+	if r.RegionPreset == "" {
+		r.RegionPreset = RegionPresetNone
+	}
 	if r.ProvisionEmail == nil {
 		r.ProvisionEmail = ptr(true)
 	}
@@ -230,6 +253,9 @@ func ValidateFormat(r *CreateRequest) *ValidationError {
 	}
 	if r.HealthTimeout != nil && (*r.HealthTimeout < MinHealthTimeout || *r.HealthTimeout > MaxHealthTimeout) {
 		f["health_timeout_seconds"] = fmt.Sprintf("must be between %d and %d seconds", MinHealthTimeout, MaxHealthTimeout)
+	}
+	if !ValidRegionPreset(r.RegionPreset) {
+		f["region_preset"] = "must be 'none', 'domestic', 'international' or 'mixed'"
 	}
 	if !validEmail(r.AdminEmail) {
 		f["admin_email"] = "must be a valid email address"
@@ -305,6 +331,11 @@ func ScriptArgs(j *Job) []string {
 	}
 	if j.HealthTimeout != nil {
 		args = append(args, "--health-timeout", strconv.Itoa(*j.HealthTimeout))
+	}
+	// Only a known, non-default preset is passed: an empty value (a job stored
+	// before region_preset existed) means none, and the script's default is none.
+	if j.RegionPreset != RegionPresetNone && ValidRegionPreset(j.RegionPreset) {
+		args = append(args, "--region-preset", j.RegionPreset)
 	}
 	if j.AllowNoTLS && j.Mode != "local" {
 		args = append(args, "--allow-no-tls")

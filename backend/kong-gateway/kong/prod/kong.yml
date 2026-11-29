@@ -540,6 +540,9 @@ services:
           - /api/v1/employees
           - /api/v1/job-roles
           - /api/v1/locations
+          # Reference data (provinces, regencies, countries). Answers carry
+          # "private, max-age=86400" + ETag, so proxy-cache below stores nothing.
+          - /api/v1/reference
           - /api/v1/quality-assurance
           - /api/v1/consulting-services
           - /api/v1/vision-mission-goals
@@ -573,6 +576,20 @@ services:
 
           - /api/v1/tenant-config
           - /api/v1/org-levels
+
+        strip_path: false
+
+      # Region master (docs/region-master-plan.md). Same service, CORS and
+      # (absent) auth plugins as /locations, but kept off master-routes'
+      # proxy-cache: /locations is effectively uncached there because
+      # master-service marks it "private" (pkg/middleware/cache.go), while
+      # /regions has no such entry, so a cached GET /regions could outlive a
+      # create, edit or delete for up to cache_ttl.
+      - name: master-region-routes
+
+        paths:
+
+          - /api/v1/regions
 
         strip_path: false
 

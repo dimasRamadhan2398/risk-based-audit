@@ -19,9 +19,15 @@ type LocationRepositoryInterface interface {
 	FindByID(id uuid.UUID) (*models.Location, error)
 	FindByName(name string) (*models.Location, error)
 	FindByResourceAndAction(resource, action string) (*models.Location, error)
-	FindAll() ([]*models.Location, error)
+	FindAll(filter LocationFilter) ([]*models.Location, error)
 	FindMany(offset, limit int, search string) ([]*models.Location, error)
 	Count(search string) (int64, error)
+}
+
+// LocationFilter narrows GET /locations. The zero value lists every live
+// location; RegionID is an exact match when set.
+type LocationFilter struct {
+	RegionID *uuid.UUID
 }
 
 // LocationRepository handles location data operations
@@ -87,10 +93,14 @@ func (r *LocationRepository) FindByResourceAndAction(resource, action string) (*
 	return &location, nil
 }
 
-// FindAll finds all locations
-func (r *LocationRepository) FindAll() ([]*models.Location, error) {
+// FindAll finds all locations matching filter
+func (r *LocationRepository) FindAll(filter LocationFilter) ([]*models.Location, error) {
 	var locations []*models.Location
-	if err := r.GetDB().Find(&locations).Error; err != nil {
+	query := r.GetDB()
+	if filter.RegionID != nil {
+		query = query.Where("region_id = ?", *filter.RegionID)
+	}
+	if err := query.Find(&locations).Error; err != nil {
 		return nil, err
 	}
 	return locations, nil

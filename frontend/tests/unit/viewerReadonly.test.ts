@@ -116,7 +116,7 @@ describe('Account Settings tab filtering', () => {
 
 describe('blocked routes and menu', () => {
   it('blocks master data and import/upload screens for VIEWER', () => {
-    for (const p of ['/master/company', '/master/department/', '/master/location', '/master/employee', '/master',
+    for (const p of ['/master/company', '/master/department/', '/master/location', '/master/region', '/master/employee', '/master',
       '/annual-audit/upload', '/working-paper/upload', '/quality-assurance/import', '/quality-assurance/import-saiv',
       '/import-working-paper', '/audit-assignment/upload']) {
       expect(isViewerBlockedPath(p)).toBe(true)

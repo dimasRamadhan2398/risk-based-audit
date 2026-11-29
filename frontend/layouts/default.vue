@@ -489,6 +489,11 @@ const rawItems = computed<NavigationMenuItem[][]>(() => [[
         to: '/master/location'
       },
       {
+        label: t('navigation.region'),
+        icon: 'i-lucide-globe',
+        to: '/master/region'
+      },
+      {
         label: t('navigation.employeeManagement'),
         icon: 'i-lucide-users-round',
         to: '/master/employee'

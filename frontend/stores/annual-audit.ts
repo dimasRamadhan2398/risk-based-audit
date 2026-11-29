@@ -7,21 +7,25 @@ import { getAuditServiceBaseUrl } from '~/composables/useApiUrl'
 import { useI18n } from '~/composables/useI18n'
 import type { TablePagination } from '~/types/common'
 import { useToastNotification } from '~/components/shared/ToastNotification.vue'
-import { extractErrorMessage } from '~/utils/error'
+import { extractErrorMessage, getUserErrorMessage } from '~/utils/error'
 import { getFiscalYearStrings } from '~/composables/useFiscalYear'
 import { useDepartmentApi } from '~/composables/useDepartmentApi'
 import { useEmployeeApi } from '~/composables/useEmployeeApi'
-import type { Employee } from '~/types/master'
+import type { Employee, Region } from '~/types/master'
 import { buildAnnualPlanPayload, sumActivityMandays, toCount } from '~/utils/annualPlanPayload'
 import { parseApiError, translateApiError } from '~/utils/activityPlanForm'
 import { buildCorporateUniverseNameMap } from '~/utils/auditableEntityOptions'
 import { useAuditUniverseStore } from '~/stores/audit-universe'
+import { useRegionApi } from '~/composables/useRegionApi'
+import { buildRegionSelectItems, distinctRegionNames, normalizeRegionIds, normalizeRegionNames, regionDisplayNames } from '~/utils/regionDisplay'
 
 /** Outcome of deletePlan: deleted, deactivated (the plan is in use), or null when nothing was done. */
 export type DeletePlanResult = 'deleted' | 'deactivated' | null
 
 /** 409 codes of /annual-audit-plans tied to the Audit Activity Plan; translated at annualAudit.errors.<CODE>. */
 const ANNUAL_PLAN_ERROR_CODES = new Set(['ANNUAL_PLAN_IN_USE', 'ANNUAL_PLAN_ACTIVITY_IN_USE', 'ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT'])
+/** Row validation codes of /annual-audit-plans translated at errors.codes.<CODE> (docs/region-master-plan.md section 4). */
+const ANNUAL_PLAN_FORM_ERROR_CODES = new Set(['PKAT_REGION_NOT_FOUND', 'PKAT_REGION_MASTER_UNAVAILABLE'])
 
 export const useAnnualPlanStore = defineStore('annual-audit', () => {
   const showModal = ref(false)
@@ -224,6 +228,53 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
     return list.sort((a, b) => a.localeCompare(b, 'id', { sensitivity: 'base' }))
   })
 
+  // Regions (master-service GET /regions?is_active=true) for the per-row multi-select.
+  // Empty on failure, with the error shown in the picker: no mock fallback.
+  const regions = ref<Region[]>([])
+  const regionsLoading = ref(false)
+  const regionsLoaded = ref(false)
+  const regionsError = ref('')
+
+  const fetchRegionOptions = async (force = false) => {
+    if ((regionsLoaded.value && !force) || regionsLoading.value) return
+    regionsLoading.value = true
+    regionsError.value = ''
+    try {
+      regions.value = await useRegionApi().getRegions({ is_active: true })
+      regionsLoaded.value = true
+    } catch (error: unknown) {
+      console.error('Failed to fetch regions for annual audit:', error)
+      regionsError.value = getUserErrorMessage(error, t, { fallbackKey: 'annualAudit.region.loadFailed' })
+    } finally {
+      regionsLoading.value = false
+    }
+  }
+
+  const regionNameById = computed(() => new Map(regions.value.map(r => [r.id, r.name])))
+
+  /** Items of a row's region picker: active regions plus any region the row already has. */
+  const regionItemsFor = (act?: Partial<AuditActivities> | null) =>
+    buildRegionSelectItems(regions.value, act?.regionIds, act?.regionNames)
+
+  /** Region names of a row: the server snapshot, else the loaded list, else the id. */
+  const activityRegionNames = (act?: Partial<AuditActivities> | null): string[] =>
+    act ? regionDisplayNames(normalizeRegionIds(act.regionIds), act.regionNames, regionNameById.value) : []
+
+  /** Distinct region names over the rows of a plan (list view roll-up). */
+  const planRegionNames = (plan?: { activities?: Partial<AuditActivities>[] } | null): string[] =>
+    distinctRegionNames(plan?.activities || [], regionNameById.value)
+
+  /**
+   * Picker change: keeps the ids (de-duplicated) and realigns the name snapshot so the row shows the
+   * right names before the server rewrites them on save. regionNames is never sent.
+   */
+  const setActivityRegions = (act: AuditActivities, ids: unknown) => {
+    const next = normalizeRegionIds(ids)
+    const items = regionItemsFor(act)
+    act.regionIds = next
+    act.regionNames = next.map(id => regions.value.find(r => r.id === id)?.name || items.find(i => i.value === id)?.label || id)
+  }
+
   // Display fallback for the department and risk name snapshots. The server fills them from a
   // lookup that only the Department / Audit Universe events feed, so a row can come back with
   // only departmentId / auditUniverseId. The snapshot wins when set; otherwise the id is resolved
@@ -269,6 +320,9 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
     auditorCount: toCount(a.auditorCount ?? a.auditor_count, 0),
     totalMandays: toCount(a.totalMandays ?? a.total_mandays, 0),
     supervisorName: a.supervisorName || a.supervisor_name || '',
+    // regionNames is the server snapshot (same order as regionIds), shown as is
+    regionIds: normalizeRegionIds(a.regionIds ?? a.region_ids),
+    regionNames: normalizeRegionNames(a.regionNames ?? a.region_names),
     activityPlanRef: a.activityPlanRef && typeof a.activityPlanRef === 'object' ? { ...a.activityPlanRef } : null
   })
 
@@ -417,7 +471,9 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
     timelineText: '',
     auditorCount: 1,
     totalMandays: 0,
-    supervisorName: ''
+    supervisorName: '',
+    regionIds: [],
+    regionNames: []
   })
 
   // Form State
@@ -702,6 +758,8 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
     // Rows keep their id (PUT matches on it) and the server snapshots as they came back.
     form.activities = (plan.activities || []).map((act: any) => ({
       ...act,
+      regionIds: normalizeRegionIds(act.regionIds),
+      regionNames: normalizeRegionNames(act.regionNames),
       supervisorName: resolveEmployeeOption(act.supervisorName || act.supervisor_name || '')
     }))
     form.status = plan.status
@@ -816,16 +874,21 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
    * (row, plan title); anything else keeps the backend message.
    */
   const describeWriteError = (error: unknown, fallback: string): string => {
-    const { code } = parseApiError(error)
-    return code && ANNUAL_PLAN_ERROR_CODES.has(code)
-      ? translateApiError(error, t, 'annualAudit.errors')
-      : extractErrorMessage(error, fallback)
+    const { code, details } = parseApiError(error)
+    if (code && ANNUAL_PLAN_ERROR_CODES.has(code)) return translateApiError(error, t, 'annualAudit.errors')
+    // 422 PKAT_REGION_NOT_FOUND (a picked region is unknown or inactive; details.row is 1-based) and
+    // 503 PKAT_REGION_MASTER_UNAVAILABLE: translated at errors.codes, prefixed with the row when known
+    if (code && ANNUAL_PLAN_FORM_ERROR_CODES.has(code)) {
+      const message = getUserErrorMessage(error, t, { fallbackKey: 'errors.validation' })
+      return details.row ? t('annualAudit.region.rowError', { row: details.row, message }) : message
+    }
+    return extractErrorMessage(error, fallback)
   }
 
-  /** A 409 about a row used by an Audit Activity Plan is also shown in the form, next to the rows. */
+  /** A 409 about a row used by an Audit Activity Plan, or a 422 about a row's regions, is also shown in the form, next to the rows. */
   const showRowConflictInForm = (error: unknown, message: string) => {
     const { code } = parseApiError(error)
-    if (code === 'ANNUAL_PLAN_ACTIVITY_IN_USE' || code === 'ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT') {
+    if (code === 'ANNUAL_PLAN_ACTIVITY_IN_USE' || code === 'ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT' || (code && ANNUAL_PLAN_FORM_ERROR_CODES.has(code))) {
       validationErrors.activityDetail = message
     }
   }
@@ -866,6 +929,7 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
       console.error('Failed to create annual plan:', error)
       const detail = describeWriteError(error, t('toasts.annualPlan.createFailed'))
       errorMsg.value = detail
+      showRowConflictInForm(error, detail)
       toast.showError(t('toasts.annualPlan.createFailed'), detail)
       throw error
     }
@@ -1103,6 +1167,8 @@ export const useAnnualPlanStore = defineStore('annual-audit', () => {
     handleStaffApprove, handleStaffReject, handleManagerApprove, handleManagerReject, handleChiefApprove, handleChiefReject,
     createRevision, getRiskLevelColor,
     employees, employeesLoading, employeesLoaded, employeesError,
-    fetchEmployees, supervisorOptions, formatEmployeeName, resolveEmployeeOption
+    fetchEmployees, supervisorOptions, formatEmployeeName, resolveEmployeeOption,
+    regions, regionsLoading, regionsLoaded, regionsError, fetchRegionOptions,
+    regionItemsFor, activityRegionNames, planRegionNames, setActivityRegions
   }
 })

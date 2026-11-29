@@ -29,6 +29,7 @@ type RevisionHistoryEntry struct {
 //	Jumlah Tim         auditorCount
 //	Total Mandays      totalMandays
 //	Supervisor         supervisorName (Pengendali Teknis)
+//	Region             regionIds (zero, one or more master-service regions)
 //
 // The Formulir Rencana Kegiatan Audit (RKA) columns Kode Penugasan, Jenis
 // Audit, Justifikasi, Tujuan, Fokus and Ketua Tim live on the RKA rows
@@ -43,24 +44,36 @@ type RevisionHistoryEntry struct {
 // snapshots of AuditUniverseID, the yearly score and DepartmentID. They are the
 // only fields that change without a user edit: services/annual_plan_sync
 // refreshes them from the Audit Universe and Department events.
+//
+// RegionIDs are the master-service regions (GET /api/v1/regions/:id) the row
+// covers, de-duplicated, in the order picked; each one must be an existing,
+// active region when it is added (422 PKAT_REGION_NOT_FOUND, see
+// controllers/annual_plan). RegionNames is the server-written display
+// snapshot of RegionIDs, same order and length; a client value is ignored. A
+// region a row already holds keeps its stored name on later saves, even when
+// the region was since deactivated. Renamed regions are not refreshed yet
+// (docs/region-master-plan.md section 8). Region head and branches are not
+// copied here: the frontend reads them from master-service.
 type AnnualAuditActivity struct {
-	ID              string `json:"id"`
-	ItemNumber      string `json:"itemNumber"`
-	ActivityCode    string `json:"activityCode"`
-	Name            string `json:"name"`
-	Category        string `json:"category"`
-	AuditUniverseID string `json:"auditUniverseId"`
-	RiskName        string `json:"riskName"`
-	RiskLevel       string `json:"riskLevel"`
-	DepartmentID    string `json:"departmentId"`
-	Department      string `json:"department"`
-	Justification   string `json:"justification"`
-	AuditObjective  string `json:"auditObjective"`
-	AuditFocus      string `json:"auditFocus"`
-	TimelineText    string `json:"timelineText"`
-	AuditorCount    int    `json:"auditorCount"`
-	TotalMandays    int    `json:"totalMandays"`
-	SupervisorName  string `json:"supervisorName"`
+	ID              string   `json:"id"`
+	ItemNumber      string   `json:"itemNumber"`
+	ActivityCode    string   `json:"activityCode"`
+	Name            string   `json:"name"`
+	Category        string   `json:"category"`
+	AuditUniverseID string   `json:"auditUniverseId"`
+	RiskName        string   `json:"riskName"`
+	RiskLevel       string   `json:"riskLevel"`
+	DepartmentID    string   `json:"departmentId"`
+	Department      string   `json:"department"`
+	Justification   string   `json:"justification"`
+	AuditObjective  string   `json:"auditObjective"`
+	AuditFocus      string   `json:"auditFocus"`
+	TimelineText    string   `json:"timelineText"`
+	AuditorCount    int      `json:"auditorCount"`
+	TotalMandays    int      `json:"totalMandays"`
+	SupervisorName  string   `json:"supervisorName"`
+	RegionIDs       []string `json:"regionIds"`
+	RegionNames     []string `json:"regionNames"`
 }
 
 type AnnualAuditAttachment struct {

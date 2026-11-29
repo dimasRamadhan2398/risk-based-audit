@@ -56,7 +56,17 @@ type pkatFields struct {
 	universe                               UniverseRef
 	department                             DepartmentRef
 	teamSize, mandays                      int
+	regionIDs, regionNames                 []string
 	source                                 string
+}
+
+// StringsOrEmpty returns s, or an empty (non-nil) slice when s is nil, so the
+// JSON is [] rather than null.
+func StringsOrEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 // resolve returns the PKAT-owned fields of an RKA row: live from the PKAT row
@@ -65,26 +75,31 @@ func resolve(a *models.AuditActivity, pkat *PKAT, pkatDeleted bool) pkatFields {
 	if pkat != nil && !pkatDeleted {
 		if r, _, ok := pkat.Row(strValue(a.AnnualActivityID)); ok {
 			return pkatFields{
-				object:     r.Name,
-				category:   r.Category,
-				schedule:   r.TimelineText,
-				supervisor: r.SupervisorName,
-				universe:   UniverseRef{ID: r.AuditUniverseID, Name: r.RiskName, RiskLevel: r.RiskLevel},
-				department: DepartmentRef{ID: r.DepartmentID, Name: r.Department},
-				teamSize:   r.AuditorCount,
-				mandays:    r.TotalMandays,
-				source:     "pkat",
+				object:      r.Name,
+				category:    r.Category,
+				schedule:    r.TimelineText,
+				supervisor:  r.SupervisorName,
+				universe:    UniverseRef{ID: r.AuditUniverseID, Name: r.RiskName, RiskLevel: r.RiskLevel},
+				department:  DepartmentRef{ID: r.DepartmentID, Name: r.Department},
+				teamSize:    r.AuditorCount,
+				mandays:     r.TotalMandays,
+				regionIDs:   StringsOrEmpty(r.RegionIDs),
+				regionNames: StringsOrEmpty(r.RegionNames),
+				source:      "pkat",
 			}
 		}
 	}
+	// Regions are not copied to the RKA row's snapshot columns.
 	return pkatFields{
-		object:     a.Title,
-		category:   a.AuditType,
-		universe:   UniverseRef{ID: uuidText(a.AuditUniverseID)},
-		department: DepartmentRef{ID: uuidText(a.TargetUnitID)},
-		teamSize:   a.TeamSize,
-		mandays:    a.TotalMandays,
-		source:     "snapshot",
+		object:      a.Title,
+		category:    a.AuditType,
+		universe:    UniverseRef{ID: uuidText(a.AuditUniverseID)},
+		department:  DepartmentRef{ID: uuidText(a.TargetUnitID)},
+		teamSize:    a.TeamSize,
+		mandays:     a.TotalMandays,
+		regionIDs:   []string{},
+		regionNames: []string{},
+		source:      "snapshot",
 	}
 }
 
@@ -225,6 +240,8 @@ func Get(db *gorm.DB, id uuid.UUID) (*Detail, error) {
 			TeamSize:               f.teamSize,
 			TotalMandays:           f.mandays,
 			PkatSupervisorName:     f.supervisor,
+			RegionIDs:              f.regionIDs,
+			RegionNames:            f.regionNames,
 			Status:                 a.Status,
 			InUse:                  inUse[a.ID],
 			Source:                 f.source,
@@ -442,6 +459,8 @@ func Options(db *gorm.DB, annualPlanID uuid.UUID, activityType string, excludePl
 			TeamSize:           r.AuditorCount,
 			TotalMandays:       r.TotalMandays,
 			PkatSupervisorName: r.SupervisorName,
+			RegionIDs:          StringsOrEmpty(r.RegionIDs),
+			RegionNames:        StringsOrEmpty(r.RegionNames),
 			Available:          true,
 			Prefill: Prefill{
 				AssignmentCode: strings.TrimSpace(r.ActivityCode),

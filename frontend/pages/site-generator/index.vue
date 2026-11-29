@@ -429,6 +429,22 @@
                   </div>
                 </div>
               </div>
+
+              <!-- Initial region list (region_preset), seed data only -->
+              <AppFormField
+                :label="t('siteGenerator.regionPreset.label')"
+                :tooltip="t('siteGenerator.regionPreset.tooltip')"
+                :hint="t('siteGenerator.regionPreset.hint')"
+              >
+                <URadioGroup
+                  v-model="form.regionPreset"
+                  :items="regionPresetItems"
+                  variant="card"
+                  color="primary"
+                  class="w-full"
+                  :ui="{ fieldset: 'grid grid-cols-1 sm:grid-cols-2 gap-2', label: 'text-xs font-semibold', description: 'text-xs' }"
+                />
+              </AppFormField>
             </div>
 
             <!-- STEP 3: Infrastructure -->
@@ -905,6 +921,8 @@ import {
   HEALTH_TIMEOUT_MIN,
   PORT_MAX,
   PORT_MIN,
+  REGION_PRESETS,
+  REGION_PRESET_DEFAULT,
   buildCreateJobBody,
   buildOnboardCommand,
   classifyProvisioningError,
@@ -917,6 +935,7 @@ import {
   isValidHostname,
   isValidPort,
   isValidSlug,
+  normalizeRegionPreset,
   provisioningErrorMessage,
   suggestSlug,
   tenantDatabases,
@@ -925,7 +944,8 @@ import {
   type NextPorts,
   type ProvisioningErrorKind,
   type ProvisioningJob,
-  type ProvisioningMode
+  type ProvisioningMode,
+  type RegionPreset
 } from '~/utils/provisioning'
 
 definePageMeta({
@@ -968,7 +988,9 @@ const emptyForm = () => ({
   dryRun: false,
   allowNoTls: false,
   // null = script default (HEALTH_TIMEOUT_DEFAULT); a cleared number input yields ''
-  healthTimeoutSeconds: null as number | null
+  healthTimeoutSeconds: null as number | null,
+  // Seed data only (docs/region-master-plan.md R6); tenant admins edit the list afterwards
+  regionPreset: REGION_PRESET_DEFAULT as RegionPreset
 })
 
 const form = reactive(emptyForm())
@@ -985,6 +1007,12 @@ const modeOptions = computed(() => [
   { value: 'local' as const, icon: 'i-lucide-monitor', label: t('siteGenerator.organization.localhost') },
   { value: 'production' as const, icon: 'i-lucide-cloud', label: t('siteGenerator.organization.production') }
 ])
+
+const regionPresetItems = computed(() => REGION_PRESETS.map(p => ({
+  value: p,
+  label: t(`siteGenerator.regionPreset.options.${p}.label`),
+  description: t(`siteGenerator.regionPreset.options.${p}.description`)
+})))
 
 watch(() => form.clientName, (name) => {
   if (!isSlugTouched.value) form.slug = suggestSlug(name)
@@ -1052,6 +1080,7 @@ const reviewRows = computed(() => {
     { label: t('siteGenerator.review.ports'), value: portsValue, mono: true },
     { label: t('siteGenerator.review.administrator'), value: form.adminName.trim() ? `${form.adminName.trim()} (${form.adminEmail})` : form.adminEmail, mono: false },
     { label: t('siteGenerator.review.dataState'), value: form.withDemoData ? t('siteGenerator.review.demoData') : t('siteGenerator.review.emptyData'), mono: false },
+    { label: t('siteGenerator.regionPreset.review'), value: t(`siteGenerator.regionPreset.options.${normalizeRegionPreset(form.regionPreset)}.label`), mono: false },
     {
       label: t('siteGenerator.review.email'),
       value: form.mode === 'local' ? t('siteGenerator.review.emailSkippedLocal') : form.provisionEmail ? t('siteGenerator.review.emailYes') : t('siteGenerator.review.emailNo'),

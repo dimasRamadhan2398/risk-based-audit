@@ -154,6 +154,7 @@ describe('write-rule paths and templates', () => {
     ['components/master/CompanyTable.vue', 'canWriteMasterData'],
     ['components/master/DepartmentTable.vue', 'canWriteMasterData'],
     ['components/master/LocationTable.vue', 'canWriteMasterData'],
+    ['components/master/RegionTable.vue', 'canWriteMasterData'],
     ['components/master/EmployeeTable.vue', 'canWriteMasterData'],
     ['components/strategic-audit-plan/VisionMissionCard.vue', 'canWriteMasterData'],
     ['pages/quality-assurance/index.vue', 'canWriteQaConsulting'],

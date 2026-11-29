@@ -109,6 +109,35 @@
               />
 
               <ActivityPlanFormSheet :sheet="sheetFromDetail(plan)" />
+
+              <!-- Regions per assignment (from the PKAT rows; head and branches from Master Data) -->
+              <section
+                v-if="rowsWithRegions.length"
+                class="space-y-3"
+                data-testid="view-regions"
+              >
+                <h4 class="text-sm font-semibold text-[var(--text-main)]">
+                  {{ t('auditActivityPlan.region.sectionTitle') }}
+                </h4>
+                <div
+                  v-for="row in rowsWithRegions"
+                  :key="row.id || row.no"
+                  class="space-y-1.5"
+                >
+                  <p class="text-xs text-[var(--text-muted)]">
+                    <span class="font-semibold text-[var(--text-main)]">{{ row.no }}.</span>
+                    {{ row.auditObject || '-' }}
+                    <span
+                      v-if="row.assignmentCode"
+                      class="font-mono"
+                    >· {{ row.assignmentCode }}</span>
+                  </p>
+                  <ActivityPlanRegionPanel
+                    :region-ids="row.regionIds"
+                    :region-names="row.regionNames"
+                  />
+                </div>
+              </section>
             </template>
 
             <!-- Legacy plan: stored data, read-only -->
@@ -335,12 +364,15 @@ import { useI18n } from '~/composables/useI18n'
 import { formatPeriod, formatDateLocale } from '~/utils/dateConverter'
 import { formatActivityStatus, sheetFromDetail } from '~/utils/activityPlanForm'
 import ActivityPlanFormSheet from '~/components/audit-activity-plan/ActivityPlanFormSheet.vue'
+import ActivityPlanRegionPanel from '~/components/audit-activity-plan/ActivityPlanRegionPanel.vue'
 
 const { t, locale } = useI18n()
 const { canWrite, canAccessFiles } = useRbac()
 const store = useActivityPlanStore()
 
 const plan = computed(() => store.selectedPlan)
+
+const rowsWithRegions = computed(() => (plan.value?.rows || []).filter(r => r.regionIds?.length))
 
 const formatRupiah = (value: number) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(Number(value) || 0)

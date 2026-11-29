@@ -99,6 +99,13 @@
                   {{ t('auditActivityPlan.columns.teamSize') }}: {{ option.teamSize }} · {{ t('auditActivityPlan.columns.totalMandays') }}: {{ option.totalMandays }}
                 </p>
                 <p
+                  v-if="option.regionIds?.length"
+                  class="text-xs text-[var(--text-muted)] break-words"
+                  data-testid="picker-regions"
+                >
+                  {{ t('auditActivityPlan.region.pickerLabel', { names: regionDisplayNames(option.regionIds, option.regionNames).join(', ') }) }}
+                </p>
+                <p
                   v-if="option.usedBy"
                   class="text-xs font-medium text-warning-600 dark:text-warning-400"
                   data-testid="picker-used-by"
@@ -142,6 +149,7 @@ import { computed, ref, watch } from 'vue'
 import { useActivityPlanStore } from '~/stores/activity-plan'
 import { useI18n } from '~/composables/useI18n'
 import { getRiskLevelColorClass } from '~/utils/riskLevelBadge'
+import { regionDisplayNames } from '~/utils/regionDisplay'
 import type { AnnualActivityOption } from '~/types/audit'
 
 /**

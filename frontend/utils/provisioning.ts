@@ -9,6 +9,8 @@
 export type ProvisioningMode = 'local' | 'production'
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed'
 export type StepStatus = 'pending' | 'running' | 'done' | 'skipped' | 'failed'
+/** Initial region list seeded into the tenant's master-service (docs/region-master-plan.md section 5). */
+export type RegionPreset = 'none' | 'domestic' | 'international' | 'mixed'
 
 export interface ProvisioningStep {
   key: string
@@ -42,6 +44,8 @@ export interface ProvisioningJob {
   allow_no_tls?: boolean
   /** Seconds step 8 waited for health; absent when the script default applied. */
   health_timeout_seconds?: number | null
+  /** Echoed when the provisioner records it; absent on older job records. */
+  region_preset?: RegionPreset | null
   created_by?: string
   created_at: string
   started_at?: string | null
@@ -69,6 +73,8 @@ export interface CreateJobBody {
   allow_no_tls?: boolean
   /** Sent only when set (HEALTH_TIMEOUT_MIN..MAX); the script default applies otherwise. */
   health_timeout_seconds?: number
+  /** Always sent; `none` seeds no regions. */
+  region_preset: RegionPreset
 }
 
 export interface NextPorts {
@@ -112,6 +118,8 @@ export const ADMIN_NAME_MAX = 120
 export const HEALTH_TIMEOUT_MIN = 30
 export const HEALTH_TIMEOUT_MAX = 900
 export const HEALTH_TIMEOUT_DEFAULT = 120
+export const REGION_PRESETS: ReadonlyArray<RegionPreset> = ['none', 'domestic', 'international', 'mixed']
+export const REGION_PRESET_DEFAULT: RegionPreset = 'none'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
@@ -135,6 +143,10 @@ export const isValidHealthTimeout = (s: unknown): s is number =>
 /** Empty (null/undefined/NaN, e.g. a cleared number input) means "use the script default". */
 export const isHealthTimeoutUnset = (s: unknown) =>
   s === null || s === undefined || s === '' || (typeof s === 'number' && Number.isNaN(s))
+export const isRegionPreset = (p: unknown): p is RegionPreset =>
+  typeof p === 'string' && (REGION_PRESETS as ReadonlyArray<string>).includes(p)
+/** Unknown or missing values fall back to `none` (seed nothing). */
+export const normalizeRegionPreset = (p: unknown): RegionPreset => isRegionPreset(p) ? p : REGION_PRESET_DEFAULT
 
 /**
  * The job ran with allow_no_tls and step 9 was skipped: the tenant is live on plain HTTP
@@ -193,6 +205,8 @@ export interface ProvisionFormInput {
   allowNoTls?: boolean
   /** Empty/null = script default (HEALTH_TIMEOUT_DEFAULT). */
   healthTimeoutSeconds?: number | null
+  /** Optional so older callers default to `none`. */
+  regionPreset?: RegionPreset | null
 }
 
 /** Builds the POST /jobs body: contract fields only, optional ones omitted when not applicable. */
@@ -205,7 +219,8 @@ export const buildCreateJobBody = (f: ProvisionFormInput): CreateJobBody => {
     with_demo_data: f.withDemoData,
     // Email and ingress are skipped in local mode anyway
     provision_email: f.mode === 'production' && f.provisionEmail,
-    dry_run: f.dryRun
+    dry_run: f.dryRun,
+    region_preset: normalizeRegionPreset(f.regionPreset)
   }
   const adminName = f.adminName.trim()
   if (adminName) body.admin_name = adminName
@@ -246,6 +261,8 @@ export const buildOnboardCommand = (f: ProvisionFormInput): string => {
   if (f.mode === 'local' || !f.provisionEmail) args.push('--skip-email')
   if (isValidHealthTimeout(f.healthTimeoutSeconds)) args.push('--health-timeout', String(f.healthTimeoutSeconds))
   if (f.mode === 'production' && f.allowNoTls) args.push('--allow-no-tls')
+  const regionPreset = normalizeRegionPreset(f.regionPreset)
+  if (regionPreset !== 'none') args.push('--region-preset', regionPreset)
   args.push('--', f.slug.trim(), f.clientName.trim())
   return ['./scripts/onboard-tenant.sh', ...args.map(shellQuote)].join(' ')
 }

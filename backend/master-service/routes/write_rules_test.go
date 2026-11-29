@@ -20,6 +20,7 @@ var masterWriteRoutes = []routeCase{
 	{"POST", "/api/v1/employees"}, {"PUT", "/api/v1/employees/x"}, {"DELETE", "/api/v1/employees/x"},
 	{"POST", "/api/v1/job-roles"}, {"PUT", "/api/v1/job-roles/x"}, {"DELETE", "/api/v1/job-roles/x"},
 	{"POST", "/api/v1/locations"}, {"PUT", "/api/v1/locations/x"}, {"DELETE", "/api/v1/locations/x"},
+	{"POST", "/api/v1/regions"}, {"PUT", "/api/v1/regions/x"}, {"DELETE", "/api/v1/regions/x"},
 	{"POST", "/api/v1/vision-mission-goals"}, {"PUT", "/api/v1/vision-mission-goals/x"}, {"DELETE", "/api/v1/vision-mission-goals/x"},
 }
 
@@ -39,6 +40,7 @@ var readRoutes = []routeCase{
 	{"GET", "/api/v1/employees"}, {"GET", "/api/v1/employees/next-code"}, {"GET", "/api/v1/employees/by-code/E1"}, {"GET", "/api/v1/employees/x"},
 	{"GET", "/api/v1/job-roles"}, {"GET", "/api/v1/job-roles/x"},
 	{"GET", "/api/v1/locations"}, {"GET", "/api/v1/locations/x"},
+	{"GET", "/api/v1/regions"}, {"GET", "/api/v1/regions/x"},
 	{"GET", "/api/v1/vision-mission-goals"}, {"GET", "/api/v1/vision-mission-goals/x"}, {"GET", "/api/v1/vision-mission-goals/company/x"},
 	{"GET", "/api/v1/quality-assurance"}, {"GET", "/api/v1/consulting-services"}, {"GET", "/api/v1/data-sources"},
 }

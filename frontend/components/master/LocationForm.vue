@@ -84,6 +84,42 @@
                 <UFormField :label="t('masterData.location.fieldCountry')" size="lg">
                   <UInput v-model="store.form.country" type="text" placeholder="Indonesia" class="w-full" />
                 </UFormField>
+
+                <UFormField :label="t('masterData.region.locationForm.field')" size="lg" class="md:col-span-2">
+                  <USelectMenu
+                    :model-value="store.form.region_id || undefined"
+                    :items="store.regionOptions"
+                    value-key="value"
+                    :loading="store.regionsLoading"
+                    :clear="true"
+                    :placeholder="t('masterData.region.locationForm.placeholder')"
+                    class="w-full"
+                    @update:model-value="(v: string | null | undefined) => (store.form.region_id = v || '')"
+                  />
+                  <p v-if="store.regionsError" class="text-xs text-error-600 mt-1">{{ store.regionsError }}</p>
+                  <p v-else class="text-xs text-gray-500 mt-1">{{ t('masterData.region.locationForm.help') }}</p>
+                </UFormField>
+
+                <UFormField :label="t('masterData.region.locationForm.latitude')" size="lg">
+                  <UInput
+                    v-model="store.form.latitude"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="-7.2575"
+                    class="w-full"
+                  />
+                </UFormField>
+
+                <UFormField :label="t('masterData.region.locationForm.longitude')" size="lg">
+                  <UInput
+                    v-model="store.form.longitude"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="112.7521"
+                    class="w-full"
+                  />
+                </UFormField>
+                <p class="text-xs text-gray-500 md:col-span-2 -mt-2">{{ t('masterData.region.locationForm.coordinatesHelp') }}</p>
               </div>
 
               <UFormField :label="t('masterData.location.status')" size="lg">
@@ -135,12 +171,21 @@
 </template>
 
 <script setup lang="ts">
+import { watch } from 'vue'
 import { useLocationStore } from '~/stores/location'
 import { useI18n } from '~/composables/useI18n'
 
 const store = useLocationStore()
 const toast = useAppToast()
 const { t } = useI18n()
+
+// Fresh region list each time the form opens (regions are edited on /master/region).
+watch(
+  () => store.showModal,
+  (open) => {
+    if (open) store.fetchRegionOptions()
+  }
+)
 
 const handleSubmit = async () => {
   const wasEditing = store.isEditing

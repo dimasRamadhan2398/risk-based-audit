@@ -66,6 +66,7 @@ type Job struct {
 	DryRun         bool       `json:"dry_run"`
 	AllowNoTLS     bool       `json:"allow_no_tls"`
 	HealthTimeout  *int       `json:"health_timeout_seconds"` // null: script default (120 s)
+	RegionPreset   string     `json:"region_preset"`          // none | domestic | international | mixed
 	CreatedBy      string     `json:"created_by"`
 	RetryOf        string     `json:"retry_of,omitempty"` // failed job this one retries
 	CreatedAt      time.Time  `json:"created_at"`

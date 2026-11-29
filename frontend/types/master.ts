@@ -339,6 +339,9 @@ export interface Location {
   head_employee_id?: string | null
   head_employee_name?: string | null
   shared_company_ids?: string[]
+  /** Region the branch belongs to (docs/region-master-plan.md R3), null = none. */
+  region_id?: string | null
+  region_name?: string | null
   /** Root office down to the parent; excludes the office itself. */
   path?: OfficePathItem[]
   children_count?: number
@@ -369,6 +372,8 @@ export interface LocationFormState {
   office_function: OfficeFunction
   head_employee_id: string
   shared_company_ids: string[]
+  /** '' = no region */
+  region_id: string
 }
 
 export interface CreateLocationRequest {
@@ -381,16 +386,27 @@ export interface CreateLocationRequest {
   latitude?: number | null
   longitude?: number | null
   is_active: boolean
-  company_id: string
+  /**
+   * Owner company. Optional: locations.company_id is nullable (legacy rows stay
+   * NULL until backfilled) and the branch form has no company picker while the
+   * office structure is deferred (region-master-plan R8).
+   */
+  company_id?: string | null
   parent_location_id?: string | null
   level?: number | null
   office_code?: string | null
   office_function?: OfficeFunction
   head_employee_id?: string | null
   shared_company_ids?: string[]
+  /** null / omitted = no region. */
+  region_id?: string | null
 }
 
-/** Partial: only changed fields, plus company_id (required by the backend on update). */
+/**
+ * Update body. The master-service PUT replaces the address fields, latitude,
+ * longitude and is_active as a set (send them all, or coordinates are erased);
+ * region_id is partial (omitted = keep, null = clear).
+ */
 export interface UpdateLocationRequest {
   name?: string
   address?: string
@@ -408,11 +424,14 @@ export interface UpdateLocationRequest {
   office_function?: OfficeFunction
   head_employee_id?: string | null
   shared_company_ids?: string[]
+  /** null clears the region. */
+  region_id?: string | null
 }
 
 /** GET /locations query (all optional). */
 export interface LocationListQuery {
   company_id?: string
+  region_id?: string
   level?: number
   office_function?: string
   /** 'root' = top level offices */
@@ -420,6 +439,75 @@ export interface LocationListQuery {
   q?: string
   is_active?: boolean
   tree?: boolean
+}
+
+// ============= Region Types =============
+//
+// A region groups branches (locations) for audit planning
+// (docs/region-master-plan.md). Domestic (e.g. Surabaya) or international
+// (e.g. Asia Timur). A location belongs to at most one region.
+
+export const REGION_SCOPES = ['DOMESTIC', 'INTERNATIONAL'] as const
+export type RegionScope = typeof REGION_SCOPES[number]
+
+export interface Region {
+  id: string
+  code: string
+  name: string
+  scope: RegionScope
+  description?: string | null
+  head_employee_id?: string | null
+  head_employee_name?: string | null
+  sort_order: number
+  is_active: boolean
+  /** Number of non-deleted locations with this region_id. */
+  branch_count?: number
+  created_at?: string
+  updated_at?: string
+}
+
+/** A branch as listed by GET /regions/:id. */
+export interface RegionBranch {
+  id: string
+  name: string
+  city?: string | null
+  province?: string | null
+  country?: string | null
+  is_active: boolean
+}
+
+/** GET /regions/:id: the region plus its branches (sorted by name). */
+export interface RegionDetail extends Region {
+  branches: RegionBranch[]
+}
+
+export interface CreateRegionRequest {
+  code: string
+  name: string
+  scope: RegionScope
+  description?: string | null
+  head_employee_id?: string | null
+  sort_order?: number
+  is_active?: boolean
+}
+
+/** Partial: omitted fields keep their value; head_employee_id: null clears it. */
+export interface UpdateRegionRequest {
+  code?: string
+  name?: string
+  scope?: RegionScope
+  description?: string | null
+  head_employee_id?: string | null
+  sort_order?: number
+  is_active?: boolean
+}
+
+/** GET /regions query (all optional). */
+export interface RegionListQuery {
+  scope?: RegionScope
+  is_active?: boolean
+  /** Matches code or name. */
+  q?: string
 }
 
 // ============= Office Level Types =============

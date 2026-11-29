@@ -321,6 +321,64 @@
                     </USelectMenu>
                   </UFormField>
 
+                  <!-- Regions covered by the row (zero or more); names are written by the server -->
+                  <UFormField
+                    :label="t('annualAudit.region.label')"
+                    :help="store.regionsError ? undefined : t('annualAudit.region.help')"
+                    :error="store.regionsError || undefined"
+                    size="lg"
+                    class="md:col-span-2"
+                  >
+                    <USelectMenu
+                      :model-value="activity.regionIds || []"
+                      :items="store.regionItemsFor(activity)"
+                      value-key="value"
+                      label-key="label"
+                      multiple
+                      :loading="store.regionsLoading"
+                      :placeholder="t('annualAudit.region.placeholder')"
+                      :search-input="{ placeholder: t('annualAudit.region.search') }"
+                      class="w-full"
+                      data-testid="pkat-region-select"
+                      @update:model-value="(val: unknown) => store.setActivityRegions(activity, val)"
+                    >
+                      <template #empty>
+                        {{ store.regionsLoading ? t('common.loading') : (store.regionsError || t('annualAudit.region.empty')) }}
+                      </template>
+                      <template #item-trailing="{ item }">
+                        <UBadge
+                          v-if="item.scope"
+                          color="neutral"
+                          variant="subtle"
+                          size="sm"
+                        >
+                          {{ item.scope === 'INTERNATIONAL' ? t('annualAudit.region.scopeInternational') : t('annualAudit.region.scopeDomestic') }}
+                        </UBadge>
+                        <UBadge
+                          v-if="item.unavailable"
+                          color="warning"
+                          variant="subtle"
+                          size="sm"
+                        >
+                          {{ t('annualAudit.region.unavailable') }}
+                        </UBadge>
+                      </template>
+                    </USelectMenu>
+                    <div
+                      v-if="store.regionsError"
+                      class="mt-1"
+                    >
+                      <UButton
+                        size="xs"
+                        color="error"
+                        variant="link"
+                        icon="i-lucide-refresh-cw"
+                        :label="t('annualAudit.region.retry')"
+                        @click="store.fetchRegionOptions(true)"
+                      />
+                    </div>
+                  </UFormField>
+
                   <UFormField
                     :label="t('annualAudit.form.calculatedRiskLevel')"
                     size="lg"
@@ -820,7 +878,9 @@ const loadFormOptions = async () => {
     auditUniverseStore.fetchYearlyUniverse(currentYear),
     auditUniverseStore.fetchCorporateUniverse(),
     store.fetchDepartmentOptions(),
-    store.fetchEmployees()
+    store.fetchEmployees(),
+    // Refreshed on every open: regions are edited in Master Data while plans are being drafted
+    store.fetchRegionOptions(true)
   ])
 }
 

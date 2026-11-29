@@ -1,4 +1,5 @@
 import type { AnnualAuditAttachment, AnnualPlanForm, AuditActivities } from '~/types/audit'
+import { normalizeRegionIds } from '~/utils/regionDisplay'
 
 /** Number input value -> integer; "", null and NaN fall back to `fallback`. */
 export const toCount = (value: unknown, fallback = 0): number => {
@@ -36,6 +37,10 @@ export const buildAnnualActivityPayload = (activity: AuditActivities, index: num
   for (const key of ['months', 'durationDays', 'remarks']) {
     if (extra[key] !== undefined && extra[key] !== null) payload[key] = extra[key]
   }
+  // Regions: always sent as an array, de-duplicated ([] clears; the server keeps the stored list only
+  // when the key is missing). Rows read from the server always carry it. regionNames is a
+  // server-written snapshot and is never sent.
+  payload.regionIds = normalizeRegionIds(activity.regionIds)
   if (activity.id) payload.id = activity.id
   if (activity.departmentId) payload.departmentId = activity.departmentId
   if (activity.auditUniverseId) payload.auditUniverseId = activity.auditUniverseId

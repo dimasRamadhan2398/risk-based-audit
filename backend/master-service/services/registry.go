@@ -22,6 +22,7 @@ import (
 	likelihoodRepo "master-service/repositories/likelihood"
 	locationRepo "master-service/repositories/location"
 	mitigationActionRepo "master-service/repositories/mitigation_action"
+	regionRepo "master-service/repositories/region"
 	riskCategoryRepo "master-service/repositories/risk_category"
 	riskCauseRepo "master-service/repositories/risk_cause"
 	riskEffectRepo "master-service/repositories/risk_effect"
@@ -49,6 +50,7 @@ import (
 	likelihoodSvc "master-service/services/likelihood"
 	locationSvc "master-service/services/location"
 	mitigationActionSvc "master-service/services/mitigation_action"
+	regionSvc "master-service/services/region"
 	riskCategorySvc "master-service/services/risk_category"
 	riskCauseSvc "master-service/services/risk_cause"
 	riskEffectSvc "master-service/services/risk_effect"
@@ -91,6 +93,7 @@ type IServiceRegistry interface {
 	GetLikelihood() likelihoodSvc.LikelihoodServiceInterface
 	GetLocation() locationSvc.LocationServiceInterface
 	GetMitigationAction() mitigationActionSvc.MitigationActionServiceInterface
+	GetRegion() regionSvc.ServiceInterface
 	GetRiskCause() riskCauseSvc.RiskCauseServiceInterface
 	GetRiskCategory() riskCategorySvc.RiskCategoryServiceInterface
 	GetRiskEffect() riskEffectSvc.RiskEffectServiceInterface
@@ -126,6 +129,7 @@ type Registry struct {
 	likelihood          likelihoodSvc.LikelihoodServiceInterface
 	location            locationSvc.LocationServiceInterface
 	mitigationAction    mitigationActionSvc.MitigationActionServiceInterface
+	region              regionSvc.ServiceInterface
 	riskCause           riskCauseSvc.RiskCauseServiceInterface
 	riskCategory        riskCategorySvc.RiskCategoryServiceInterface
 	riskEffect          riskEffectSvc.RiskEffectServiceInterface
@@ -162,8 +166,9 @@ func NewServiceRegistry(db *gorm.DB, departmentEvents departmentSvc.EventPublish
 		impact:              impactSvc.NewImpactService(impactRepo.NewImpactRepository(db)),
 		jobRole:             jobRoleSvc.NewJobRoleService(jobRoleRepo.NewJobRoleRepository(db)),
 		likelihood:          likelihoodSvc.NewLikelihoodService(likelihoodRepo.NewLikelihoodRepository(db)),
-		location:            locationSvc.NewLocationService(locationRepo.NewLocationRepository(db)),
+		location:            locationSvc.NewLocationService(locationRepo.NewLocationRepository(db), regionRepo.NewRegionRepository(db)),
 		mitigationAction:    mitigationActionSvc.NewMitigationActionService(mitigationActionRepo.NewMitigationActionRepository(db)),
+		region:              regionSvc.NewService(regionRepo.NewRegionRepository(db)),
 		riskCause:           riskCauseSvc.NewRiskCauseService(riskCauseRepo.NewRiskCauseRepository(db)),
 		riskCategory:        riskCategorySvc.NewRiskCategoryService(riskCategoryRepo.NewRiskCategoryRepository(db)),
 		riskEffect:          riskEffectSvc.NewRiskEffectService(riskEffectRepo.NewRiskEffectRepository(db)),
@@ -224,6 +229,7 @@ func (r *Registry) GetLocation() locationSvc.LocationServiceInterface       { re
 func (r *Registry) GetMitigationAction() mitigationActionSvc.MitigationActionServiceInterface {
 	return r.mitigationAction
 }
+func (r *Registry) GetRegion() regionSvc.ServiceInterface                { return r.region }
 func (r *Registry) GetRiskCause() riskCauseSvc.RiskCauseServiceInterface { return r.riskCause }
 func (r *Registry) GetRiskCategory() riskCategorySvc.RiskCategoryServiceInterface {
 	return r.riskCategory

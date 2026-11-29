@@ -62,4 +62,11 @@ type Location struct {
 	OfficeCode       *string    `gorm:"type:varchar(30)" json:"office_code"`
 	OfficeFunction   string     `gorm:"type:varchar(30);not null;default:'operational'" json:"office_function"`
 	HeadEmployeeID   *uuid.UUID `gorm:"type:uuid" json:"head_employee_id"`
+
+	// Region (docs/region-master-plan.md 1.2): at most one per location. The
+	// foreign key is created by pkg/database/regions (no GORM relation, same
+	// reason as above). RegionName is filled by the location service for
+	// responses and is not a column.
+	RegionID   *uuid.UUID `gorm:"type:uuid;index" json:"region_id"`
+	RegionName *string    `gorm:"-" json:"region_name"`
 }

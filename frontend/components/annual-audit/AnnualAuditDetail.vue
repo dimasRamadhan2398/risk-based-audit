@@ -107,6 +107,26 @@
                   </div>
 
                   <div
+                    v-if="store.activityRegionNames(activity).length"
+                    class="flex items-start"
+                    data-testid="detail-regions"
+                  >
+                    <span class="font-bold text-gray-600 dark:text-gray-400 w-44 text-sm shrink-0">{{ t('annualAudit.region.label') }}</span>
+                    <span class="flex-1 flex flex-wrap gap-1">
+                      <UBadge
+                        v-for="(name, rIdx) in store.activityRegionNames(activity)"
+                        :key="`${rIdx}-${name}`"
+                        color="neutral"
+                        variant="soft"
+                        size="md"
+                        icon="i-lucide-map-pin"
+                      >
+                        {{ name }}
+                      </UBadge>
+                    </span>
+                  </div>
+
+                  <div
                     v-if="store.activityRiskName(activity)"
                     class="flex items-start"
                   >

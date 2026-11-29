@@ -57,9 +57,10 @@ The provisioner runs `bash <repo>/scripts/onboard-tenant.sh` with cwd `<repo>` a
 ```
 --progress [--dry-run] [--local | --domain <fqdn>] [--fe-port N --api-port N]
   [--admin-name <name>] --admin-email <email> (--with-demo-data | --empty-data) [--skip-email]
-  [--health-timeout N] [--allow-no-tls] -- <slug> <client_name>
+  [--health-timeout N] [--allow-no-tls] [--region-preset <preset>] -- <slug> <client_name>
 ```
 
+- `--region-preset` only when `region_preset` is `domestic`, `international` or `mixed`; `none` (the default) passes nothing, which is the script's default.
 - `--local` when mode=local; `--domain` only for production with a domain. Ports only when both were given. When omitted, the script/generator allocates them at run time (serialized by the queue), so two queued jobs never get the same "next" ports.
 - `generate-tenant-stack.sh --next-ports` is run the same way (`bash <repo>/scripts/generate-tenant-stack.sh --next-ports`). The provisioner uses the last stdout line that starts with `{`.
 
@@ -78,6 +79,14 @@ These refine the protocol above; none of them changes its line format.
 - Step 9 (ingress) in production fails when DNS does not resolve, certbot is missing or certbot fails. With `--allow-no-tls` the step is `skipped` instead, with a message starting "TLS NOT CONFIGURED", and the `@@RESULT` URLs use `http://`.
 - `@@RESULT` is printed as the last line even without `--progress`, because it is the only place the initial password appears. `admin_email` is `null` when no `--admin-email` was given. `admin_initial_password` is `null` when the tenant's auth database already had an `admin` user (re-onboarding), since the seeder does not change an existing admin's password.
 - `generate-tenant-stack.sh --next-ports` prints `{"fe_port":N,"api_port":N}` on one line (registry and listening host ports skipped, read-only). This is what `GET /ports/next` runs.
+- `--region-preset <preset>` (added 2026-11-30, [region-master-plan.md](region-master-plan.md) section 5): `none` (default) | `domestic` | `international` | `mixed`; anything else, or a missing value, fails step 1. `--region-preset=<preset>` also works. See "Region seed interface" below for what step 4 does with it. The dry run names the preset in step 4's `running` and `done` messages ("would seed regions (preset mixed)", or "region preset none: no regions seeded").
+
+### Region seed interface (onboard step 4)
+
+- When the preset is not `none`, step 4 runs `./master seed-regions --preset <preset>` in the tenant's master-service container (`compose run --rm --no-deps -T master-service-<slug>`), after `./master migrate` and, with `--with-demo-data`, after `./master seed`.
+- Before that it runs `./master --help` and looks for a `seed-regions` entry in the command list. An older master image without it does not fail the job: the script logs a warning with the command to run once a newer image is deployed, appends "WARNING: region preset <p> not applied (master image has no seed-regions)" to step 4's `done` message, and continues.
+- `./master seed-regions --preset <p>` (built in master-service): idempotent by region `code` (existing codes are left untouched, so re-onboarding never overwrites regions the tenant admin has edited), exits non-zero on an unknown preset, logs how many regions were created. A non-zero exit when the command exists fails step 4.
+- On success step 4's `done` message ends with "; regions seeded (preset <p>)". The final summary prints a `Regions` line with the preset and its status. The seed takes no secrets and prints none.
 
 ### Auth seeder interface (onboard step 4)
 
@@ -115,6 +124,7 @@ These refine the protocol above; none of them changes its line format.
   "provision_email": true,
   "allow_no_tls": false,
   "health_timeout_seconds": 120,
+  "region_preset": "none | domestic | international | mixed",
   "dry_run": false
 }
 ```
@@ -132,7 +142,8 @@ Clarifications implemented by the provisioner (backend, 2026-11-24):
 - `provision_email` defaults to `true` when omitted. `slug` is also refused while a queued/running job holds it.
 - `allow_no_tls` (bool, default `false`): production only. `true` with `mode: "local"` is **rejected** with 400 (`fields.allow_no_tls`); local mode never configures TLS anyway (step 9 is always `skipped`). In production, `true` passes `--allow-no-tls`: a DNS or certbot problem at step 9 makes the step `skipped` ("TLS NOT CONFIGURED ...") instead of failing the job, and the tenant is served on plain HTTP until someone runs the certbot command shown in the step message.
 - `health_timeout_seconds` (int, optional, 30–900): passed as `--health-timeout <n>` (seconds; how long step 8 waits for Kong and auth-service). Omitted or `null` means no flag, so the script default of 120 s applies. Outside 30–900 is a 400 (`fields.health_timeout_seconds`); the script itself would accept 1–1800. A non-integer is a 400 from JSON decoding.
-- Script argv order: `--progress [--dry-run] [--local | --domain D] [--fe-port N --api-port N] [--admin-name X] --admin-email Y (--with-demo-data | --empty-data) [--skip-email] [--health-timeout N] [--allow-no-tls] -- <slug> <client_name>`.
+- `region_preset` (string, optional, default `none`): the initial region list seeded in master-service (`none` | `domestic` | `international` | `mixed`, see [region-master-plan.md](region-master-plan.md) section 5). Surrounding spaces are trimmed; omitted, `null` or `""` means `none`. Anything else, including a different case such as `Mixed`, is a 400 (`fields.region_preset`). A non-`none` value passes `--region-preset <preset>`. It is seed data only: tenant admins edit the regions afterwards, and a retry or re-onboarding never overwrites existing region codes. auth-service forwards the field unchanged (its proxy only overwrites `created_by`).
+- Script argv order: `--progress [--dry-run] [--local | --domain D] [--fe-port N --api-port N] [--admin-name X] --admin-email Y (--with-demo-data | --empty-data) [--skip-email] [--health-timeout N] [--allow-no-tls] [--region-preset P] -- <slug> <client_name>`.
 - Retry (no flag needed): a slug that is in `registry.tsv` is accepted again when the latest real (non dry-run) job this provisioner ran for it is `failed` and no job for it is queued/running. The failed run left the registry row behind and the script is idempotent. The new job carries `"retry_of": "<failed job id>"`, and the ports that slug already holds in the registry count as free for it (registry and OS check). A registry slug that this provisioner never ran, or whose latest job succeeded, stays a 409.
 - `created_by` is required; auth-service always overwrites it with the JWT `user_id`.
 - Errors: 400 `VALIDATION_FAILED` or 409 `CONFLICT` (slug/port taken), body `{"success":false,"error":{"code","message"},"data":{"fields":{"<field>":"<reason>"}}}`.
@@ -161,7 +172,7 @@ Clarifications implemented by the provisioner (backend, 2026-11-24):
   - The creator is identified on reads by the `X-Provisioner-User` header, which auth-service sets to the JWT `user_id`. The first `GET /jobs/{id}` by the creator after `@@RESULT` returns it; every later read (and every read by anyone else, `GET /jobs`, SSE) returns `null`. A provisioner restart also loses it. The UI must show it from that one response.
 - `result.tls` is `false` when the tenant is plain HTTP: local mode, or production with step 9 `skipped` under `allow_no_tls`. When step 9 is `skipped`, the provisioner also forces `result.frontend_url` and `result.api_url` to `http://` (the script already reports `http` then; this only guards the contract). The UI should show a "TLS not configured" warning with the step 9 message when `tls` is `false` in production mode.
 - `steps[]` starts with all 9 steps in status `pending` (provisioner-only state; the script never reports it).
-- Extra fields the provisioner also returns: `client_name`, `domain`, `fe_port`, `api_port` (as requested; `null` when the script allocates them), `admin_name`, `admin_email`, `with_demo_data`, `provision_email`, `allow_no_tls`, `health_timeout_seconds` (`null` = script default 120 s), `exit_code`. `result.slug` is passed through from `@@RESULT`.
+- Extra fields the provisioner also returns: `client_name`, `domain`, `fe_port`, `api_port` (as requested; `null` when the script allocates them), `admin_name`, `admin_email`, `with_demo_data`, `provision_email`, `allow_no_tls`, `health_timeout_seconds` (`null` = script default 120 s), `region_preset` (always set; `none` for jobs created before the field existed), `exit_code`. `result.slug` is passed through from `@@RESULT`.
 - `GET /jobs` returns `{"jobs":[Job, ...]}`, newest first, `?limit=` 1–500 (default 50).
 - `GET /healthz` does not require the token (it returns only `{"status":"ok"}`), so systemd/monitoring can probe it.
 - If the script exits 0 without `@@RESULT`, the job is `succeeded` with `result: null` and a warning log event. If it exits non-zero, `error` is `"<step title>: <message>"` from the failed step, or `"onboard-tenant.sh exited with code N"`. A `result` received before a failure is kept.

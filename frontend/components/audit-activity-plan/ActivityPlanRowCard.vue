@@ -141,6 +141,11 @@
           />
         </UFormField>
       </div>
+      <!-- Regions of the PKAT row, with head and branches from Master Data -->
+      <ActivityPlanRegionPanel
+        :region-ids="row.pkat.regionIds"
+        :region-names="row.pkat.regionNames"
+      />
     </div>
 
     <!-- Owned by the Audit Activity Plan -->
@@ -245,6 +250,7 @@ import { useActivityPlanStore } from '~/stores/activity-plan'
 import { useI18n } from '~/composables/useI18n'
 import { getRiskLevelColorClass } from '~/utils/riskLevelBadge'
 import NumberedListInput from '~/components/shared/NumberedListInput.vue'
+import ActivityPlanRegionPanel from '~/components/audit-activity-plan/ActivityPlanRegionPanel.vue'
 
 /** One assignment of the Audit Activity Plan form: the PKAT values read-only, the RKA values editable. */
 const props = defineProps<{

@@ -83,6 +83,14 @@ const (
 	// create/update (branches are offices now, D6).
 	CodeCompanyTypeRetired = "COMPANY_TYPE_RETIRED"
 
+	// Region master (docs/region-master-plan.md 2.3).
+	CodeRegionNotFound         = "REGION_NOT_FOUND"          // 404
+	CodeRegionCodeTaken        = "REGION_CODE_TAKEN"         // 409
+	CodeRegionScopeInvalid     = "REGION_SCOPE_INVALID"      // 422
+	CodeRegionHeadNotFound     = "REGION_HEAD_NOT_FOUND"     // 422
+	CodeRegionInUse            = "REGION_IN_USE"             // 409
+	CodeLocationRegionNotFound = "LOCATION_REGION_NOT_FOUND" // 422
+
 	// Step-up (re-entered password) for privileged changes
 	CodeStepUpRequired    = "STEP_UP_REQUIRED"
 	CodeStepUpInvalid     = "STEP_UP_INVALID"
@@ -125,6 +133,24 @@ var (
 	// ErrOrgStructureNotEnabled: a flexible-only route or field on a legacy tenant.
 	ErrOrgStructureNotEnabled = New(CodeOrgStructureNotEnabled,
 		"The organisation structure is not enabled for this tenant.", http.StatusNotFound)
+
+	// Region master (docs/region-master-plan.md 2.3).
+	ErrRegionNotFound  = New(CodeRegionNotFound, "Region not found.", http.StatusNotFound)
+	ErrRegionCodeTaken = New(CodeRegionCodeTaken, msgRegionCodeTaken, http.StatusConflict).
+				WithFields(map[string]string{"code": FieldAlreadyExists})
+	ErrRegionScopeInvalid = New(CodeRegionScopeInvalid, "Scope must be DOMESTIC or INTERNATIONAL.", http.StatusUnprocessableEntity).
+				WithFields(map[string]string{"scope": FieldInvalidOption})
+	ErrRegionHeadNotFound = New(CodeRegionHeadNotFound, "The selected region head is not an existing employee.", http.StatusUnprocessableEntity).
+				WithFields(map[string]string{"head_employee_id": FieldNotFound})
+	ErrRegionInUse = New(CodeRegionInUse,
+		"This region still has branches. Move or remove its branches before deleting it.", http.StatusConflict)
+	ErrLocationRegionNotFound = New(CodeLocationRegionNotFound, msgLocationRegionNotFound, http.StatusUnprocessableEntity).
+					WithFields(map[string]string{"region_id": FieldNotFound})
+)
+
+const (
+	msgRegionCodeTaken        = "A region with this code already exists."
+	msgLocationRegionNotFound = "The selected region does not exist or has been removed."
 )
 
 // InvalidID builds a 400 for a malformed path ID.

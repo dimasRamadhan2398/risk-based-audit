@@ -2922,6 +2922,21 @@
       "ANNUAL_PLAN_IN_USE": "This PKAT is used by an activity plan and cannot be deleted",
       "ANNUAL_PLAN_ACTIVITY_IN_USE": "Row {row} is used in \"{activityPlanTitle}\". Remove it there first.",
       "ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT": "Row {row}: its type cannot change while it is in \"{activityPlanTitle}\""
+    },
+    "region": {
+      "label": "Regions",
+      "help": "Optional. Pick the regions this activity covers. Region names are taken from Master Data when you save.",
+      "placeholder": "Select regions",
+      "search": "Search regions",
+      "empty": "No active regions. Add them in Master Data > Region.",
+      "loadFailed": "Could not load the regions.",
+      "retry": "Reload regions",
+      "scopeDomestic": "Domestic",
+      "scopeInternational": "International",
+      "unavailable": "Inactive or removed",
+      "tableSummary": "Regions: {names}",
+      "more": "+{count} more",
+      "rowError": "Row {row}: {message}"
     }
   },
   "assignmentLetter": {
@@ -3030,6 +3045,24 @@
     }
   },
   "auditActivityPlan": {
+    "region": {
+      "title": "Regions ({count})",
+      "sectionTitle": "Regions per assignment",
+      "none": "The PKAT row has no region",
+      "loading": "Loading region...",
+      "loadError": "Could not load this region.",
+      "notFound": "This region no longer exists in Master Data.",
+      "head": "Region head",
+      "noHead": "Not assigned",
+      "branches": "Branches ({count})",
+      "noBranches": "No branches in this region yet",
+      "showAll": "Show all {count}",
+      "showLess": "Show less",
+      "scopeDomestic": "Domestic",
+      "scopeInternational": "International",
+      "inactive": "Inactive",
+      "pickerLabel": "Regions: {names}"
+    },
     "extra": {
       "yearExample": "Audit Plan for 2026",
       "auditExample": "IT Audit Q1",
@@ -5562,7 +5595,8 @@
     },
     "securityWarningTitle": "Security Warning",
     "securityWarningDesc": "Your account was recently accessed from a new device. If this wasn't you, please change your password immediately.",
-    "location": "Branch / Location"
+    "location": "Branch / Location",
+    "region": "Region"
   },
   "satisfactionSurvey": {
     "metricLabels": {
@@ -5916,7 +5950,9 @@
     "server": "The server encountered a problem. Please try again in a few moments.",
     "unknown": "Something went wrong. Please try again in a few moments.",
     "codes": {
-      "EMPLOYEE_NOT_FOUND": "The employee could not be found. It may have been deleted.",
+      "PKAT_REGION_NOT_FOUND": "A selected region no longer exists or is inactive. Remove it from the activity row, then save again.",
+      "PKAT_REGION_MASTER_UNAVAILABLE": "Regions cannot be checked right now because Master Data is unavailable. Please try saving again in a moment.",
+      "EMPLOYEE_NOT_FOUND":"The employee could not be found. It may have been deleted.",
       "EMPLOYEE_CODE_ALREADY_EXISTS": "This employee code is already in use. Please use a different code.",
       "LOGIN_ACCOUNT_UNAVAILABLE": "The login account service is unavailable, so the employee was not saved. Please try again shortly.",
       "LOGIN_ACCOUNT_NOT_CONFIGURED": "Login account creation is not configured for this organization. Please contact the platform administrator.",
@@ -5953,7 +5989,13 @@
       "FOREIGN_KEY_VIOLATION": "This data cannot be deleted because it is still used by other records.",
       "SEAT_LIMIT_REACHED": "The user seat limit has been reached. Free a seat by deactivating another user, or use the Viewer role.",
       "LAST_ADMIN": "The last active administrator cannot be deactivated, deleted or lose the administrator role.",
-      "EMPLOYEE_IN_USE": "This employee is still referenced by other records and cannot be deleted permanently."
+      "EMPLOYEE_IN_USE": "This employee is still referenced by other records and cannot be deleted permanently.",
+      "REGION_NOT_FOUND": "The region could not be found. It may have been deleted.",
+      "REGION_CODE_TAKEN": "This region code is already in use. Please use a different code.",
+      "REGION_SCOPE_INVALID": "Choose whether the region is domestic or international.",
+      "REGION_HEAD_NOT_FOUND": "The selected region head could not be found. Please choose another employee.",
+      "REGION_IN_USE": "This region still has branches assigned. Move or unassign those branches before deleting it.",
+      "LOCATION_REGION_NOT_FOUND": "The selected region no longer exists. Please reload the page and choose again."
     }
   },
   "masterData": {
@@ -6213,6 +6255,91 @@
         "province": "Province",
         "address": "Address",
         "status": "Status"
+      }
+    },
+    "region": {
+      "title": "Region Management",
+      "subtitle": "Manage domestic and international regions, their heads and the branches they cover",
+      "listTitle": "Region List",
+      "add": "Add Region",
+      "searchPlaceholder": "Search region code or name...",
+      "empty": "No regions yet.",
+      "emptyFiltered": "No regions match the search or filter.",
+      "active": "Active",
+      "inactive": "Inactive",
+      "deleteConfirm": "Are you sure you want to delete region \"{name}\"?",
+      "createTitle": "Add New Region",
+      "editTitle": "Edit Region",
+      "sectionInfo": "Region Information",
+      "fieldCode": "Region Code *",
+      "fieldCodePlaceholder": "e.g. JATIM",
+      "fieldCodeHelp": "Unique short code; stored in upper case.",
+      "fieldName": "Region Name *",
+      "fieldNamePlaceholder": "e.g. Region Surabaya",
+      "fieldScope": "Scope *",
+      "fieldHead": "Region Head",
+      "fieldHeadPlaceholder": "Select an employee",
+      "fieldHeadHelp": "Optional. The employee who leads this region.",
+      "fieldDescription": "Description",
+      "fieldDescriptionPlaceholder": "Optional notes about the region",
+      "fieldSortOrder": "Sort Order",
+      "fieldSortOrderHelp": "Lower numbers are listed first.",
+      "status": "Status",
+      "created": "Region created successfully.",
+      "updated": "Region updated successfully.",
+      "deleted": "Region deleted successfully.",
+      "scope": {
+        "all": "All scopes",
+        "DOMESTIC": "Domestic",
+        "INTERNATIONAL": "International",
+        "unknown": "Unknown"
+      },
+      "columns": {
+        "code": "Code",
+        "name": "Region",
+        "scope": "Scope",
+        "head": "Region Head",
+        "branches": "Branches",
+        "status": "Status"
+      },
+      "detail": {
+        "open": "View region details",
+        "head": "Region Head",
+        "noHead": "No head assigned",
+        "sortOrder": "Sort Order",
+        "description": "Description",
+        "branches": "Branches",
+        "branchCount": "{count} branch(es)",
+        "noBranches": "No branches are assigned to this region yet. Assign a region in the Branch / Location form.",
+        "edit": "Edit",
+        "close": "Close"
+      },
+      "validation": {
+        "codeRequired": "Region code is required.",
+        "codeTooLong": "Region code can be at most 30 characters.",
+        "nameRequired": "Region name is required.",
+        "nameTooLong": "Region name can be at most 100 characters.",
+        "scopeRequired": "Choose a scope: domestic or international.",
+        "sortOrderInvalid": "Sort order must be a whole number."
+      },
+      "errors": {
+        "fetch": "Failed to load regions.",
+        "fetchDetail": "Failed to load the region details.",
+        "create": "Failed to create the region.",
+        "update": "Failed to update the region.",
+        "delete": "Failed to delete the region."
+      },
+      "locationForm": {
+        "field": "Region",
+        "placeholder": "No region",
+        "help": "Optional. The region this branch belongs to.",
+        "column": "Region",
+        "loadFailed": "Regions could not be loaded; the region cannot be changed right now.",
+        "latitude": "Latitude",
+        "longitude": "Longitude",
+        "coordinatesHelp": "Optional GPS coordinates in decimal degrees, e.g. -7.2575 and 112.7521.",
+        "invalidLatitude": "Latitude must be a number between -90 and 90.",
+        "invalidLongitude": "Longitude must be a number between -180 and 180."
       }
     },
     "department": {
@@ -6613,6 +6740,30 @@
     }
   },
   "siteGenerator": {
+    "regionPreset": {
+      "label": "Initial regions",
+      "tooltip": "Seeds a starting region list into the tenant's Master Data (region_preset). Tenant admins can change it afterwards.",
+      "hint": "Seed data only: regions can be added, renamed or removed later in Master Data > Region. Existing region codes are left untouched.",
+      "review": "Initial regions",
+      "options": {
+        "none": {
+          "label": "None",
+          "description": "Start without regions; the tenant creates its own."
+        },
+        "domestic": {
+          "label": "Domestic",
+          "description": "Indonesian regions such as Jakarta, Bandung, Surabaya, Medan and Makassar."
+        },
+        "international": {
+          "label": "International",
+          "description": "Regions abroad such as Asia Tenggara, Asia Timur, Timur Tengah and Eropa."
+        },
+        "mixed": {
+          "label": "Domestic and international",
+          "description": "Both lists: Indonesian regions and regions abroad."
+        }
+      }
+    },
     "badge": "Client Site Generator",
     "title": "Generate New Client Site",
     "subtitle": "Provision an isolated AuditSphere instance for a client. The job runs on the server and reports each step live.",

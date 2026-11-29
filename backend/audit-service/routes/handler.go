@@ -470,7 +470,8 @@ func (h *RouteHandler) RegisterRoutes() {
 		lhaGuard := lhaApprovalGuard(h.db)
 		auditResultReports.POST("", lhaGuard, crud.CreateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, models.ApplyLetterDepartmentOnCreate, syncReportAndExecutionsAfterCreate))
 		auditResultReports.PUT("/:id", lhaGuard, ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.UpdateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, models.ApplyLetterDepartmentOnUpdate, SyncReportATRs)))
-		auditResultReports.DELETE("/:id", ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.Delete(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} })))
+		// Only ADMIN may delete a report
+		auditResultReports.DELETE("/:id", middleware.RequireAnyRole("ADMIN"), ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.Delete(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} })))
 	}
 
 	// 17c. Auditee Surveys

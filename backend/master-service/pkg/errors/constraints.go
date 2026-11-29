@@ -44,6 +44,11 @@ var constraintRegistry = map[string]ConstraintInfo{
 	},
 	"uq_office_levels_company_level": {Field: "level"},
 	"uq_office_levels_default_level": {Field: "level"},
+	// Region master (pkg/database/regions). The service checks first; the
+	// index only catches concurrent writes.
+	"uq_regions_code_live": {
+		Code: CodeRegionCodeTaken, Message: msgRegionCodeTaken, Field: "code",
+	},
 	"idx_companies_company_code": {
 		Code: CodeCompanyCodeAlreadyExists, Message: "A company with this code already exists.", Field: "code",
 	},
@@ -52,17 +57,20 @@ var constraintRegistry = map[string]ConstraintInfo{
 	},
 
 	// Foreign keys (create/update: referenced record missing)
-	"fk_employees_company":         {Field: "company_id"},
-	"fk_employees_department":      {Field: "department_id"},
-	"fk_employees_job_role":        {Field: "job_role_id"},
-	"fk_employees_work_location":   {Field: "work_location_id"},
-	"fk_employees_manager":         {Field: "manager_id"},
-	"fk_departments_company":       {Field: "company_id"},
-	"fk_departments_business_unit": {Field: "business_unit_id"},
-	"fk_departments_parent":        {Field: "parent_department_id"},
-	"fk_companies_location":        {Field: "location_id"},
-	"fk_companies_children":        {Field: "parent_id"},
-	"fk_locations_company":         {Field: "company_id"},
-	"fk_locations_parent":          {Field: "parent_location_id"},
+	"fk_employees_company":          {Field: "company_id"},
+	"fk_employees_department":       {Field: "department_id"},
+	"fk_employees_job_role":         {Field: "job_role_id"},
+	"fk_employees_work_location":    {Field: "work_location_id"},
+	"fk_employees_manager":          {Field: "manager_id"},
+	"fk_departments_company":        {Field: "company_id"},
+	"fk_departments_business_unit":  {Field: "business_unit_id"},
+	"fk_departments_parent":         {Field: "parent_department_id"},
+	"fk_companies_location":         {Field: "location_id"},
+	"fk_companies_children":         {Field: "parent_id"},
+	"fk_locations_company":          {Field: "company_id"},
+	"fk_locations_parent":           {Field: "parent_location_id"},
 	"fk_location_companies_company": {Field: "shared_company_ids"},
+	"fk_locations_region": {
+		Code: CodeLocationRegionNotFound, Message: msgLocationRegionNotFound, Field: "region_id",
+	},
 }

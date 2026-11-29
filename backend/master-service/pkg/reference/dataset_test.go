@@ -275,6 +275,50 @@ func TestCheckRegion(t *testing.T) {
 			t.Fatalf("fields=%v", fields)
 		}
 	})
+	t.Run("short name resolved in province", func(t *testing.T) {
+		for _, tc := range []struct{ p, c, want string }{
+			{"Jawa Timur", "Surabaya", "Kota Surabaya"},
+			{"Jawa Timur", " SURABAYA ", "Kota Surabaya"},
+			{"Bali", "badung", "Kabupaten Badung"},
+			{"Jawa Barat", "Bandung Barat", "Kabupaten Bandung Barat"},
+		} {
+			p, c := tc.p, tc.c
+			fields := map[string]string{}
+			if amb := d.CheckRegion(NameField{Key: "p", Value: &p}, NameField{Key: "c", Value: &c}, fields); amb != nil || len(fields) != 0 || c != tc.want {
+				t.Errorf("%q/%q: c=%q fields=%v amb=%v", tc.p, tc.c, c, fields, amb)
+			}
+		}
+	})
+	t.Run("ambiguous short name names candidates", func(t *testing.T) {
+		p, c := "Jawa Barat", "Bandung"
+		fields := map[string]string{}
+		amb := d.CheckRegion(NameField{Key: "p", Value: &p}, NameField{Key: "c", Value: &c}, fields)
+		if amb == nil || fields["c"] != apperrors.FieldInvalidOption || c != "Bandung" {
+			t.Fatalf("amb=%v fields=%v c=%q", amb, fields, c)
+		}
+		if amb.Key != "c" || amb.Province != "Jawa Barat" || len(amb.Candidates) != 2 ||
+			amb.Candidates[0] != "Kabupaten Bandung" || amb.Candidates[1] != "Kota Bandung" {
+			t.Fatalf("amb = %+v", amb)
+		}
+		if m := amb.Message(); !strings.Contains(m, "Kabupaten Bandung") || !strings.Contains(m, "Kota Bandung") || !strings.Contains(m, `"Bandung"`) {
+			t.Fatalf("message = %q", m)
+		}
+	})
+	t.Run("short name needs a province", func(t *testing.T) {
+		p, c := "", "Surabaya"
+		fields := map[string]string{}
+		if amb := d.CheckRegion(NameField{Key: "p", Value: &p}, NameField{Key: "c", Value: &c}, fields); amb != nil || fields["c"] != apperrors.FieldInvalidOption {
+			t.Fatalf("amb=%v fields=%v", amb, fields)
+		}
+	})
+	t.Run("short name of another province", func(t *testing.T) {
+		p, c := "Jawa Tengah", "Surabaya"
+		fields := map[string]string{}
+		d.CheckRegion(NameField{Key: "p", Value: &p}, NameField{Key: "c", Value: &c}, fields)
+		if fields["c"] != apperrors.FieldInvalidOption {
+			t.Fatalf("fields=%v", fields)
+		}
+	})
 	t.Run("legacy unchanged accepted", func(t *testing.T) {
 		p, c := "DKI Jakarta ", "Jakarta"
 		fields := map[string]string{}

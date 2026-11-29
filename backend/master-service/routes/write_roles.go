@@ -7,7 +7,8 @@ import "master-service/pkg/middleware"
 // DenyViewer unless the caller also holds another role.
 var (
 	// masterDataWriters: companies, business-units, departments (incl.
-	// events/resync), employees, job-roles, locations, vision-mission-goals.
+	// events/resync), employees, job-roles, locations, regions,
+	// vision-mission-goals.
 	masterDataWriters = []string{middleware.RoleAdmin}
 
 	// auditReportWriters: quality-assurance and consulting-services

@@ -99,6 +99,9 @@ func (s *Store) LoadJobs() (jobs []*Job, errs []error) {
 			errs = append(errs, fmt.Errorf("%s: %w", e.Name(), err))
 			continue
 		}
+		if j.RegionPreset == "" {
+			j.RegionPreset = RegionPresetNone // job stored before region_preset existed
+		}
 		jobs = append(jobs, &j)
 	}
 	return jobs, errs

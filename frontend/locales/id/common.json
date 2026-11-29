@@ -2872,6 +2872,21 @@
       "ANNUAL_PLAN_IN_USE": "PKAT ini dipakai Rencana Kegiatan Audit dan tidak dapat dihapus",
       "ANNUAL_PLAN_ACTIVITY_IN_USE": "Baris {row} dipakai di \"{activityPlanTitle}\". Hapus dari sana terlebih dahulu.",
       "ANNUAL_PLAN_ACTIVITY_TYPE_CONFLICT": "Baris {row}: jenisnya tidak dapat diubah selama dipakai di \"{activityPlanTitle}\""
+    },
+    "region": {
+      "label": "Wilayah",
+      "help": "Opsional. Pilih wilayah yang dicakup aktivitas ini. Nama wilayah diambil dari Master Data saat disimpan.",
+      "placeholder": "Pilih wilayah",
+      "search": "Cari wilayah",
+      "empty": "Belum ada wilayah aktif. Tambahkan di Master Data > Wilayah.",
+      "loadFailed": "Gagal memuat daftar wilayah.",
+      "retry": "Muat ulang wilayah",
+      "scopeDomestic": "Domestik",
+      "scopeInternational": "Internasional",
+      "unavailable": "Tidak aktif atau dihapus",
+      "tableSummary": "Wilayah: {names}",
+      "more": "+{count} lainnya",
+      "rowError": "Baris {row}: {message}"
     }
   },
   "assignmentLetter": {
@@ -2980,6 +2995,24 @@
     }
   },
   "auditActivityPlan": {
+    "region": {
+      "title": "Wilayah ({count})",
+      "sectionTitle": "Wilayah per penugasan",
+      "none": "Baris PKAT tidak memiliki wilayah",
+      "loading": "Memuat wilayah...",
+      "loadError": "Gagal memuat wilayah ini.",
+      "notFound": "Wilayah ini sudah tidak ada di Master Data.",
+      "head": "Kepala Wilayah",
+      "noHead": "Belum ada kepala wilayah",
+      "branches": "Cabang ({count})",
+      "noBranches": "Belum ada cabang di wilayah ini",
+      "showAll": "Tampilkan semua ({count})",
+      "showLess": "Tampilkan lebih sedikit",
+      "scopeDomestic": "Domestik",
+      "scopeInternational": "Internasional",
+      "inactive": "Tidak Aktif",
+      "pickerLabel": "Wilayah: {names}"
+    },
     "extra": {
       "yearExample": "Rencana Audit Tahun 2026",
       "auditExample": "Audit TI Q1",
@@ -5505,7 +5538,8 @@
     },
     "securityWarningTitle": "Peringatan Keamanan",
     "securityWarningDesc": "Akun Anda baru saja diakses dari perangkat baru. Jika ini bukan Anda, segera ubah kata sandi Anda.",
-    "location": "Branch / Location"
+    "location": "Branch / Location",
+    "region": "Wilayah"
   },
   "satisfactionSurvey": {
     "metricLabels": {
@@ -5859,7 +5893,9 @@
     "server": "Terjadi kendala pada server. Silakan coba lagi dalam beberapa saat.",
     "unknown": "Terjadi kesalahan. Silakan coba lagi dalam beberapa saat.",
     "codes": {
-      "EMPLOYEE_NOT_FOUND": "Karyawan tidak ditemukan. Data tersebut mungkin telah dihapus.",
+      "PKAT_REGION_NOT_FOUND": "Wilayah yang dipilih sudah tidak ada atau tidak aktif. Hapus dari baris aktivitas, lalu simpan kembali.",
+      "PKAT_REGION_MASTER_UNAVAILABLE": "Wilayah tidak dapat diperiksa saat ini karena Master Data sedang tidak tersedia. Coba simpan kembali beberapa saat lagi.",
+      "EMPLOYEE_NOT_FOUND":"Karyawan tidak ditemukan. Data tersebut mungkin telah dihapus.",
       "EMPLOYEE_CODE_ALREADY_EXISTS": "Kode karyawan ini sudah digunakan. Gunakan kode lain.",
       "LOGIN_ACCOUNT_UNAVAILABLE": "Layanan akun login sedang tidak tersedia sehingga karyawan tidak disimpan. Silakan coba lagi sebentar lagi.",
       "LOGIN_ACCOUNT_NOT_CONFIGURED": "Pembuatan akun login belum dikonfigurasi untuk organisasi ini. Silakan hubungi administrator platform.",
@@ -5896,7 +5932,13 @@
       "FOREIGN_KEY_VIOLATION": "Data ini tidak dapat dihapus karena masih digunakan oleh data lain.",
       "SEAT_LIMIT_REACHED": "Batas kuota pengguna telah tercapai. Kosongkan satu kuota dengan menonaktifkan pengguna lain, atau gunakan peran Viewer.",
       "LAST_ADMIN": "Administrator aktif terakhir tidak dapat dinonaktifkan, dihapus, atau kehilangan peran administrator.",
-      "EMPLOYEE_IN_USE": "Karyawan ini masih digunakan oleh data lain dan tidak dapat dihapus permanen."
+      "EMPLOYEE_IN_USE": "Karyawan ini masih digunakan oleh data lain dan tidak dapat dihapus permanen.",
+      "REGION_NOT_FOUND": "Wilayah tidak ditemukan. Mungkin sudah dihapus.",
+      "REGION_CODE_TAKEN": "Kode wilayah ini sudah digunakan. Gunakan kode lain.",
+      "REGION_SCOPE_INVALID": "Pilih apakah wilayah ini domestik atau internasional.",
+      "REGION_HEAD_NOT_FOUND": "Kepala wilayah yang dipilih tidak ditemukan. Pilih karyawan lain.",
+      "REGION_IN_USE": "Wilayah ini masih memiliki cabang. Pindahkan atau lepaskan cabang tersebut sebelum menghapusnya.",
+      "LOCATION_REGION_NOT_FOUND": "Wilayah yang dipilih sudah tidak tersedia. Muat ulang halaman, lalu pilih kembali."
     }
   },
   "masterData": {
@@ -6156,6 +6198,91 @@
         "province": "Provinsi",
         "address": "Alamat",
         "status": "Status"
+      }
+    },
+    "region": {
+      "title": "Manajemen Wilayah",
+      "subtitle": "Kelola wilayah domestik dan internasional, kepala wilayah, serta cabang yang dicakup",
+      "listTitle": "Daftar Wilayah",
+      "add": "Tambah Wilayah",
+      "searchPlaceholder": "Cari kode atau nama wilayah...",
+      "empty": "Belum ada wilayah.",
+      "emptyFiltered": "Tidak ada wilayah yang sesuai dengan pencarian atau filter.",
+      "active": "Aktif",
+      "inactive": "Tidak Aktif",
+      "deleteConfirm": "Apakah Anda yakin ingin menghapus wilayah \"{name}\"?",
+      "createTitle": "Tambah Wilayah Baru",
+      "editTitle": "Ubah Wilayah",
+      "sectionInfo": "Informasi Wilayah",
+      "fieldCode": "Kode Wilayah *",
+      "fieldCodePlaceholder": "mis. JATIM",
+      "fieldCodeHelp": "Kode singkat yang unik; disimpan dalam huruf kapital.",
+      "fieldName": "Nama Wilayah *",
+      "fieldNamePlaceholder": "mis. Region Surabaya",
+      "fieldScope": "Cakupan *",
+      "fieldHead": "Kepala Wilayah",
+      "fieldHeadPlaceholder": "Pilih karyawan",
+      "fieldHeadHelp": "Opsional. Karyawan yang memimpin wilayah ini.",
+      "fieldDescription": "Deskripsi",
+      "fieldDescriptionPlaceholder": "Catatan opsional tentang wilayah",
+      "fieldSortOrder": "Urutan",
+      "fieldSortOrderHelp": "Angka yang lebih kecil ditampilkan lebih dulu.",
+      "status": "Status",
+      "created": "Wilayah berhasil dibuat.",
+      "updated": "Wilayah berhasil diperbarui.",
+      "deleted": "Wilayah berhasil dihapus.",
+      "scope": {
+        "all": "Semua cakupan",
+        "DOMESTIC": "Domestik",
+        "INTERNATIONAL": "Internasional",
+        "unknown": "Tidak diketahui"
+      },
+      "columns": {
+        "code": "Kode",
+        "name": "Wilayah",
+        "scope": "Cakupan",
+        "head": "Kepala Wilayah",
+        "branches": "Cabang",
+        "status": "Status"
+      },
+      "detail": {
+        "open": "Lihat detail wilayah",
+        "head": "Kepala Wilayah",
+        "noHead": "Belum ada kepala wilayah",
+        "sortOrder": "Urutan",
+        "description": "Deskripsi",
+        "branches": "Cabang",
+        "branchCount": "{count} cabang",
+        "noBranches": "Belum ada cabang di wilayah ini. Tetapkan wilayah melalui formulir Cabang / Lokasi.",
+        "edit": "Ubah",
+        "close": "Tutup"
+      },
+      "validation": {
+        "codeRequired": "Kode wilayah wajib diisi.",
+        "codeTooLong": "Kode wilayah maksimal 30 karakter.",
+        "nameRequired": "Nama wilayah wajib diisi.",
+        "nameTooLong": "Nama wilayah maksimal 100 karakter.",
+        "scopeRequired": "Pilih cakupan: domestik atau internasional.",
+        "sortOrderInvalid": "Urutan harus berupa bilangan bulat."
+      },
+      "errors": {
+        "fetch": "Gagal memuat data wilayah.",
+        "fetchDetail": "Gagal memuat detail wilayah.",
+        "create": "Gagal membuat wilayah.",
+        "update": "Gagal memperbarui wilayah.",
+        "delete": "Gagal menghapus wilayah."
+      },
+      "locationForm": {
+        "field": "Wilayah",
+        "placeholder": "Tanpa wilayah",
+        "help": "Opsional. Wilayah tempat cabang ini berada.",
+        "column": "Wilayah",
+        "loadFailed": "Data wilayah tidak dapat dimuat; wilayah tidak dapat diubah saat ini.",
+        "latitude": "Lintang (Latitude)",
+        "longitude": "Bujur (Longitude)",
+        "coordinatesHelp": "Koordinat GPS opsional dalam derajat desimal, mis. -7.2575 dan 112.7521.",
+        "invalidLatitude": "Lintang harus berupa angka antara -90 dan 90.",
+        "invalidLongitude": "Bujur harus berupa angka antara -180 dan 180."
       }
     },
     "department": {
@@ -6555,6 +6682,30 @@
     }
   },
   "siteGenerator": {
+    "regionPreset": {
+      "label": "Wilayah awal",
+      "tooltip": "Mengisi daftar wilayah awal di Master Data tenant (region_preset). Admin tenant dapat mengubahnya setelahnya.",
+      "hint": "Hanya data awal: wilayah dapat ditambah, diubah, atau dihapus kemudian di Master Data > Wilayah. Kode wilayah yang sudah ada tidak diubah.",
+      "review": "Wilayah awal",
+      "options": {
+        "none": {
+          "label": "Tanpa wilayah",
+          "description": "Mulai tanpa wilayah; tenant membuat daftarnya sendiri."
+        },
+        "domestic": {
+          "label": "Domestik",
+          "description": "Wilayah di Indonesia seperti Jakarta, Bandung, Surabaya, Medan, dan Makassar."
+        },
+        "international": {
+          "label": "Internasional",
+          "description": "Wilayah luar negeri seperti Asia Tenggara, Asia Timur, Timur Tengah, dan Eropa."
+        },
+        "mixed": {
+          "label": "Domestik dan internasional",
+          "description": "Kedua daftar: wilayah di Indonesia dan di luar negeri."
+        }
+      }
+    },
     "badge": "Generator Situs Klien",
     "title": "Buat Situs Klien Baru",
     "subtitle": "Siapkan instance AuditSphere terisolasi untuk klien. Job berjalan di server dan melaporkan setiap langkah secara langsung.",

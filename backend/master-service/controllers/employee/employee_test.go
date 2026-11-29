@@ -258,8 +258,12 @@ func (m *memRepo) HardDelete(id uuid.UUID) error {
 func (m *memRepo) FindByID(uuid.UUID) (*models.Employee, error) {
 	return nil, apperrors.ErrNotFound
 }
-func (m *memRepo) FindByEmail(string) (*models.Employee, error) { return nil, apperrors.ErrNotFound }
-func (m *memRepo) FindByCode(string) (*models.Employee, error)  { return nil, apperrors.ErrNotFound }
+func (m *memRepo) FindByIDUnscoped(uuid.UUID) (*models.Employee, error) {
+	return nil, apperrors.ErrNotFound
+}
+func (m *memRepo) FindReferences(uuid.UUID) ([]models.EmployeeReference, error) { return nil, nil }
+func (m *memRepo) FindByEmail(string) (*models.Employee, error)                 { return nil, apperrors.ErrNotFound }
+func (m *memRepo) FindByCode(string) (*models.Employee, error)                  { return nil, apperrors.ErrNotFound }
 func (m *memRepo) FindCodesWithPrefix(string) ([]string, error) {
 	return m.codes, nil
 }

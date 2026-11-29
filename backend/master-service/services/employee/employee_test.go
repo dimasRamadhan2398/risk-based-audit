@@ -98,6 +98,12 @@ func (f *fakeRepo) FindByID(id uuid.UUID) (*models.Employee, error) {
 	}
 	return nil, apperrors.ErrNotFound
 }
+
+// FindByIDUnscoped is FindByID: the fake keeps no soft-deleted rows.
+func (f *fakeRepo) FindByIDUnscoped(id uuid.UUID) (*models.Employee, error) { return f.FindByID(id) }
+func (f *fakeRepo) FindReferences(uuid.UUID) ([]models.EmployeeReference, error) {
+	return nil, nil
+}
 func (f *fakeRepo) FindByEmail(email string) (*models.Employee, error) {
 	if f.byEmail[email] {
 		return &models.Employee{Email: email}, nil

@@ -220,6 +220,10 @@ services:
           - /api/v1/employees
           - /api/v1/job-roles
           - /api/v1/locations
+          - /api/v1/regions
+
+          # Reference data (provinces, regencies, countries)
+          - /api/v1/reference
 
           # Quality Assurance
           - /api/v1/quality-assurance

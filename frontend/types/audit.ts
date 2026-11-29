@@ -217,6 +217,10 @@ export interface AuditActivities {
   totalMandays?: number;
   /** Supervisor (Pengendali Teknis). Not the Ketua Tim, which is chosen on the Audit Activity Plan. */
   supervisorName?: string;
+  /** Regions the row covers (master-service region ids, zero or more). Sent; each must be an active region. */
+  regionIds?: string[];
+  /** Region names, written by the server in regionIds order. Display snapshot only, never sent. */
+  regionNames?: string[];
   /** Set by the server when an Audit Activity Plan uses this row. Read-only, never sent. */
   activityPlanRef?: AnnualActivityPlanRef | null;
 }
@@ -609,6 +613,10 @@ export interface ActivityPlanPkatFields {
   teamSize: number;
   totalMandays: number;
   pkatSupervisorName: string;
+  /** Regions of the PKAT row (live). Head and branches are read from master-service GET /regions/:id. */
+  regionIds: string[];
+  /** Region name snapshot of the PKAT row, in regionIds order. */
+  regionNames: string[];
 }
 
 /** One row of GET /activity-plans/:id (an audit_activities row). */

@@ -15,18 +15,22 @@ import {
   formatDuration,
   isHealthTimeoutUnset,
   isNoTlsFallback,
+  isRegionPreset,
   isStepWarning,
   isValidAdminName,
   isValidHealthTimeout,
   isValidSlug,
   mergeJobSnapshot,
+  normalizeRegionPreset,
   normalizeSteps,
+  REGION_PRESETS,
   shellQuote,
   stepElapsedMs,
   tenantDatabases,
   tenantStoragePath,
   type ProvisionFormInput,
   type ProvisioningJob,
+  type RegionPreset,
   type SseEvent
 } from '../../utils/provisioning'
 import { isPlatformAdminPath, PLATFORM_ADMIN_ROLES } from '../../utils/viewerPolicy'
@@ -262,8 +266,20 @@ describe('form → request and display helpers', () => {
       admin_email: 'cae@bai.co.id',
       with_demo_data: false,
       provision_email: true,
-      dry_run: true
+      dry_run: true,
+      region_preset: 'none'
     })
+  })
+
+  it('always sends region_preset, defaulting to none for a missing or unknown value', () => {
+    expect(buildCreateJobBody(form).region_preset).toBe('none')
+    expect(buildCreateJobBody({ ...form, regionPreset: null }).region_preset).toBe('none')
+    for (const p of REGION_PRESETS) expect(buildCreateJobBody({ ...form, regionPreset: p }).region_preset).toBe(p)
+    expect(buildCreateJobBody({ ...form, regionPreset: 'asia' as unknown as RegionPreset }).region_preset).toBe('none')
+    expect(REGION_PRESETS).toEqual(['none', 'domestic', 'international', 'mixed'])
+    expect(isRegionPreset('mixed')).toBe(true)
+    expect(isRegionPreset('MIXED')).toBe(false)
+    expect(normalizeRegionPreset(undefined)).toBe('none')
   })
 
   it('omits ports when automatic and domain/email in local mode', () => {
@@ -399,5 +415,18 @@ describe('shellQuote / buildOnboardCommand', () => {
     expect(local).not.toContain('--allow-no-tls')
     expect(local).not.toContain('--health-timeout')
     expect(buildOnboardCommand(base)).not.toMatch(/--allow-no-tls|--health-timeout|--admin-name/)
+  })
+
+  it('adds --region-preset <p> before "--" unless the preset is none', () => {
+    const base: ProvisionFormInput = {
+      clientName: 'Acme', slug: 'acme', mode: 'local', baseDomain: '', autoPorts: true,
+      fePort: null, apiPort: null, adminName: '', adminEmail: 'x@y.z', withDemoData: false, provisionEmail: false, dryRun: false
+    }
+    expect(buildOnboardCommand(base)).not.toContain('--region-preset')
+    expect(buildOnboardCommand({ ...base, regionPreset: 'none' })).not.toContain('--region-preset')
+    expect(buildOnboardCommand({ ...base, regionPreset: 'mixed' }))
+      .toBe(`./scripts/onboard-tenant.sh '--local' '--admin-email' 'x@y.z' '--empty-data' '--skip-email' '--region-preset' 'mixed' '--' 'acme' 'Acme'`)
+    expect(buildOnboardCommand({ ...base, regionPreset: 'domestic' })).toContain(`'--region-preset' 'domestic' '--'`)
+    expect(buildOnboardCommand({ ...base, regionPreset: 'international' })).toContain(`'--region-preset' 'international' '--'`)
   })
 })

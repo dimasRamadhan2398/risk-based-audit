@@ -75,6 +75,10 @@
             <div class="font-medium text-primary-600">{{ row.original.name }}</div>
           </template>
 
+          <template #region_name-cell="{ row }">
+            <span class="text-sm">{{ store.regionName(row.original) || '-' }}</span>
+          </template>
+
           <template #city-cell="{ row }">
             <span class="font-medium">{{ row.original.city || '-' }}</span>
           </template>
@@ -149,6 +153,10 @@
             <div class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
               <UIcon name="i-heroicons-globe-asia-australia" class="size-3.5 text-slate-400 shrink-0" />
               <span class="truncate">{{ loc.province || '-' }} · {{ loc.city || '-' }}</span>
+            </div>
+            <div v-if="store.regionName(loc)" class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <UIcon name="i-lucide-globe" class="size-3.5 text-slate-400 shrink-0" />
+              <span class="truncate">{{ store.regionName(loc) }}</span>
             </div>
             <p v-if="loc.address" class="text-xs text-gray-500 dark:text-gray-400 mt-1 line-clamp-2">
               {{ loc.address }}
@@ -247,5 +255,7 @@ const handleDelete = async (location: Location) => {
 // Fetch data on mount
 onMounted(() => {
   store.fetchLocations()
+  // Region names for rows from a backend that does not send region_name yet.
+  store.fetchRegionOptions()
 })
 </script>

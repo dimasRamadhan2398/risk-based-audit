@@ -47,6 +47,13 @@
           >
             {{ monthRange(summaryOf(row.original || row).months) }}
           </span>
+          <span
+            v-if="store.planRegionNames(row.original || row).length"
+            class="text-gray-500 dark:text-gray-400"
+            data-testid="table-regions"
+          >
+            {{ t('annualAudit.region.tableSummary', { names: regionPreview(store.planRegionNames(row.original || row)) }) }}
+          </span>
         </div>
         <span
           v-else
@@ -160,6 +167,10 @@ const monthRange = (months: number[]): string => {
   const contiguous = months[months.length - 1]! - months[0]! + 1 === months.length
   return contiguous ? `${name(months[0]!)} - ${name(months[months.length - 1]!)}` : months.map(name).join(', ')
 }
+
+// First regions, then "+N": the cell stays one line however many regions the rows cover.
+const regionPreview = (names: string[], max = 3): string =>
+  names.length > max ? `${names.slice(0, max).join(', ')} ${t('annualAudit.region.more', { count: names.length - max })}` : names.join(', ')
 
 const getRowDepartments = (plan: any): string[] => {
   const depts = new Set<string>()
