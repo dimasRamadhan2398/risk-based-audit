@@ -217,7 +217,7 @@ services:
       - CLAMAV_MODE=${CLAMAV_MODE:-optional}
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    command: sh -c "./master serve"
+    command: sh -c "./master migrate && ./master serve"
     networks:
       - rb_audit_network
     restart: unless-stopped

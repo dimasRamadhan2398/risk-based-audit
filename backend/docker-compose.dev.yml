@@ -233,7 +233,7 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:8103:8002"
-    command: sh -c "./master serve"
+    command: sh -c "./master migrate && ./master serve"
     networks:
       - rb_audit_network_dev
     restart: unless-stopped
