@@ -90,8 +90,16 @@ def run_tests():
     # Check categories covered
     detected_cats = {a.get('type') for a in anomalies}
     print(f"       Categories detected in batch: {detected_cats}")
-    for cat in ['Funding', 'Lending', 'Treasury', 'Payment', 'KYC', 'IT Control', 'Audit Findings']:
+    for cat in ['Funding', 'Lending', 'Treasury', 'Payment', 'KYC', 'IT Control', 'Transaction', 'Audit Findings']:
         assert cat in detected_cats, f"Expected category {cat} in batch anomalies, got {detected_cats}"
+
+    tx_anoms = [a for a in anomalies if a.get('type') == 'Transaction']
+    tx_scatter_normal = [s for s in scatter if s.get('type') == 'Transaction' and not s.get('is_anomaly')]
+    tx_scatter_anom_labels = {s.get('label') for s in scatter if s.get('type') == 'Transaction' and s.get('is_anomaly')}
+    assert len(tx_anoms) > 0, "Expected at least 1 Transaction anomaly from anomaly_data.csv"
+    assert len(tx_scatter_normal) > 0, "Expected normal baseline scatter points for Transaction"
+    assert all(a.get('id') in tx_scatter_anom_labels for a in tx_anoms), "Transaction anomaly IDs must match scatter labels"
+    print(f"[PASS] Transaction -> {len(tx_anoms)} anomalies, {len(tx_scatter_normal)} normal scatter points")
 
     af_anoms = [a for a in anomalies if a.get('type') == 'Audit Findings']
     af_scatter = [s for s in scatter if s.get('type') == 'Audit Findings']

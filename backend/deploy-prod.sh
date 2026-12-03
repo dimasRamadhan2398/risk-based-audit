@@ -138,6 +138,9 @@ services:
     command: ["sh", "-c", "./audit migrate up && ./audit serve"]
     environment:
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET missing - every service in the stack must share one signing secret; set it in the deploy env}
+      PYTHON_AI_URL: ${PYTHON_AI_URL:-http://10.0.0.1:8000}
+      PYTHON_AI_API_KEY: ${PYTHON_AI_API_KEY:-auditsphere_ai_key_2026_k33f01}
+      INTERNAL_RETRAIN_TOKEN: ${INTERNAL_RETRAIN_TOKEN:-dev-internal-token}
   master-service:
     command: ["sh", "-c", "./master migrate && ./master serve"]
     environment:

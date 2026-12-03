@@ -19,6 +19,7 @@ import (
 	"audit-service/pkg/redis"
 	"audit-service/repositories"
 	"audit-service/routes"
+	atrsvc "audit-service/services/action_taken_report"
 	activityplanform "audit-service/services/activity_plan_form"
 	annualPlanSync "audit-service/services/annual_plan_sync"
 	svcActivity "audit-service/services/audit_activity"
@@ -171,6 +172,11 @@ func runServe(cmd *cobra.Command, args []string) error {
 	if redisClient != nil {
 		defer redisClient.Close()
 	}
+
+	// Wire ATR webhook runtime so cross-VPS python-ai receives live ATR snapshots
+	// on startup and on every ATR create/update/delete.
+	atrsvc.SetWebhookRuntime(db, redisClient)
+	atrsvc.NotifyAnomalyEngineAsync("service_startup")
 
 	// Start the Audit Completion Analyzer background goroutine.
 	// It runs every 5 minutes, caches results in Redis, and persists

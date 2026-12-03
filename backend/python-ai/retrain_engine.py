@@ -442,7 +442,7 @@ def upsert_atr_findings_pool(items: List[Dict[str, Any]], replace: bool = False)
 
     new_hash, new_count = compute_atr_findings_hash(merged_list)
     changed = (new_hash != old_hash) or (new_count != old_count) or not os.path.exists(ATR_FINDINGS_POOL_FILE)
-    if changed and merged_list:
+    if changed and (merged_list or replace):
         try:
             os.makedirs(os.path.dirname(ATR_FINDINGS_POOL_FILE), exist_ok=True)
             tmp_path = ATR_FINDINGS_POOL_FILE + ".tmp"
@@ -739,13 +739,17 @@ class AutoRetrainEngine:
 
         return synced_counts
 
-    def sync_atr_findings_for_anomaly(self, pushed_items: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    def sync_atr_findings_for_anomaly(
+        self,
+        pushed_items: Optional[List[Dict[str, Any]]] = None,
+        replace: bool = False,
+    ) -> Dict[str, Any]:
         """
         Pull live Action Taken Report (ATR) findings from audit-service and/or merge pushed items
         into ATR_FINDINGS_POOL_FILE (`models/atr_findings_pool.json`).
         """
-        if pushed_items is not None and isinstance(pushed_items, list) and len(pushed_items) > 0:
-            return upsert_atr_findings_pool(pushed_items, replace=False)
+        if pushed_items is not None and isinstance(pushed_items, list) and (len(pushed_items) > 0 or replace):
+            return upsert_atr_findings_pool(pushed_items, replace=replace)
 
         jwt_token = _build_internal_service_jwt()
         headers = {"Authorization": f"Bearer {jwt_token}"}

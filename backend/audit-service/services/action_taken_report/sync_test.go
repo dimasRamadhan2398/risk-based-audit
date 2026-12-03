@@ -384,3 +384,53 @@ func TestAfterReportWriteIgnoresOtherEntities(t *testing.T) {
 		t.Fatal("unreachable")
 	}
 }
+
+func TestPushAnomalySnapshotSendsItemsAndHeaders(t *testing.T) {
+	db := newDB(t)
+	rep := createReport(t, db, "Approved", "Kas Selisih")
+	rep.Department = "Finance Dept"
+	if err := db.Save(rep).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SyncFromReport(db, rep, now); err != nil {
+		t.Fatal(err)
+	}
+
+	var gotKey, gotInternal, gotPath string
+	var gotBody anomalyWebhookPayload
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotKey = r.Header.Get("X-API-Key")
+		gotInternal = r.Header.Get("X-Internal-Token")
+		gotPath = r.URL.Path
+		if err := json.NewDecoder(r.Body).Decode(&gotBody); err != nil {
+			t.Errorf("decode body: %v", err)
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":"success"}`))
+	}))
+	defer srv.Close()
+
+	t.Setenv("DISABLE_AI_WEBHOOK", "false")
+	t.Setenv("PYTHON_AI_URL", srv.URL)
+	t.Setenv("PYTHON_AI_API_KEY", "test-ai-key")
+	t.Setenv("INTERNAL_RETRAIN_TOKEN", "test-internal")
+
+	SetWebhookRuntime(db, nil)
+	defer SetWebhookRuntime(nil, nil)
+
+	if err := PushAnomalySnapshot("test_push"); err != nil {
+		t.Fatalf("PushAnomalySnapshot failed: %v", err)
+	}
+	if gotPath != "/predict/anomaly/atr-webhook" {
+		t.Fatalf("path = %q, want /predict/anomaly/atr-webhook", gotPath)
+	}
+	if gotKey != "test-ai-key" || gotInternal != "test-internal" {
+		t.Fatalf("headers = (%q, %q), want (test-ai-key, test-internal)", gotKey, gotInternal)
+	}
+	if !gotBody.Replace || gotBody.Trigger != "test_push" || len(gotBody.Items) != 1 {
+		t.Fatalf("unexpected payload: %+v", gotBody)
+	}
+	if gotBody.Items[0].FindingTitle != "Kas Selisih" || gotBody.Items[0].Department != "Finance Dept" {
+		t.Fatalf("unexpected item: %+v", gotBody.Items[0])
+	}
+}

@@ -1310,6 +1310,7 @@ class ATRSyncWebhookRequest(BaseModel):
     trigger: Optional[str] = "atr_webhook"
     source: Optional[str] = "audit-service"
     force_retrain: Optional[bool] = False
+    replace: Optional[bool] = False
     items: Optional[List[Dict[str, Any]]] = None
 
 
@@ -1324,7 +1325,10 @@ def sync_atr_findings_webhook(req: Optional[ATRSyncWebhookRequest] = Body(defaul
     """
     payload = req or ATRSyncWebhookRequest()
     engine = AutoRetrainEngine(model_dir=MODEL_DIR, ai_training_dir=AI_TRAINING_DIR)
-    sync_res = engine.sync_atr_findings_for_anomaly(pushed_items=payload.items)
+    sync_res = engine.sync_atr_findings_for_anomaly(
+        pushed_items=payload.items,
+        replace=bool(payload.replace),
+    )
     changed = bool(sync_res.get("changed")) or bool(payload.force_retrain)
 
     invalidate_anomaly_redis_cache()
@@ -1456,30 +1460,79 @@ def get_anomaly_batch():
                     "label": trx_label
                 })
 
-        # Also include real normal distribution baseline for 'Transaction' from operational dataset
+        # Also include operational Transaction anomalies & normal baseline from anomaly_data.csv
+        gen_scanned_count = 0
         if os.path.exists(anom_csv):
             try:
                 gen_df = pd.read_csv(anom_csv)
+                gen_scanned_count = int(len(gen_df))
                 gen_normal = gen_df[gen_df['TARGET: is_anomaly'].astype(str).str.strip() != 'Ya (Anomali)'].head(80)
-                gen_anom = gen_df[gen_df['TARGET: is_anomaly'].astype(str).str.strip() == 'Ya (Anomali)'].head(15)
-                for cat_label in ['Transaction']:
-                    for idx, r in pd.concat([gen_normal, gen_anom]).iterrows():
-                        amt_raw = str(r.get('amount (dalam Juta Rp)', 15.0)).replace(',', '')
-                        amt = float(amt_raw) if amt_raw else 15.0
-                        hour = int(r.get('hour_of_day (0-23)', 12))
-                        is_anom = (str(r.get('TARGET: is_anomaly', '')).strip() == 'Ya (Anomali)')
-                        x_val = get_metric_x_value(cat_label, amt, hour, idx)
-                        minute_jitter = round(((idx % 6) * 0.12), 2)
-                        y_val = min(23.9, max(0.0, round(float(hour) + minute_jitter, 2)))
-                        scatter_data.append({
-                            "x": x_val,
-                            "y": y_val,
-                            "type": cat_label,
-                            "is_anomaly": is_anom,
-                            "label": str(r.get('ID Transaksi', f"TRX-{idx+1}"))
-                        })
+                gen_anom = gen_df[gen_df['TARGET: is_anomaly'].astype(str).str.strip() == 'Ya (Anomali)'].head(25)
+
+                for idx, r in gen_normal.iterrows():
+                    amt_raw = str(r.get('amount (dalam Juta Rp)', 15.0)).replace(',', '')
+                    amt = float(amt_raw) if amt_raw else 15.0
+                    hour = int(pd.to_numeric(r.get('hour_of_day (0-23)', 12), errors='coerce') or 12)
+                    x_val = get_metric_x_value('Transaction', amt, hour, idx)
+                    minute_jitter = round(((idx % 6) * 0.12), 2)
+                    y_val = min(23.9, max(0.0, round(float(hour) + minute_jitter, 2)))
+                    scatter_data.append({
+                        "x": x_val,
+                        "y": y_val,
+                        "type": 'Transaction',
+                        "is_anomaly": False,
+                        "label": str(r.get('ID Transaksi', f"TRX-{idx+1}"))
+                    })
+
+                for idx, r in gen_anom.iterrows():
+                    trx_id = str(r.get('ID Transaksi', f"TRX-{idx+1}")).strip() or f"TRX-{idx+1}"
+                    ent = str(r.get('Entitas', 'Kantor Pusat / GL')).strip() or 'Kantor Pusat / GL'
+                    raw_desc = str(r.get('Deskripsi', 'Transaksi Operasional Anomali')).strip()
+                    desc = normalize_rupiah_text(raw_desc if raw_desc and raw_desc != '-' else f"Transaksi anomali pada {ent}")
+                    amt_raw = str(r.get('amount (dalam Juta Rp)', 15.0)).replace(',', '')
+                    amt = float(amt_raw) if amt_raw else 15.0
+                    hour = int(pd.to_numeric(r.get('hour_of_day (0-23)', 12), errors='coerce') or 12)
+                    day_val = int(pd.to_numeric(r.get('day_of_week (1-7)', 3), errors='coerce') or 3)
+                    is_new_ben = int(pd.to_numeric(r.get('is_new_beneficiary (1=Ya, 0=Tidak)', 0), errors='coerce') or 0)
+                    is_round = int(pd.to_numeric(r.get('is_round_amount (1=Ya, 0=Tidak)', 0), errors='coerce') or 0)
+
+                    x_val = get_metric_x_value('Transaction', amt, hour, idx)
+                    minute_jitter = round(((idx % 6) * 0.12), 2)
+                    y_val = min(23.9, max(0.0, round(float(hour) + minute_jitter, 2)))
+
+                    req_obj = AnomalyRequest(
+                        entity=ent,
+                        description=desc,
+                        amount=amt,
+                        hour_of_day=hour,
+                        day_of_week=day_val,
+                        is_new_beneficiary=is_new_ben,
+                        is_round_amount=is_round,
+                    )
+                    pred = predict_anomaly(req_obj)
+                    r_code, r_label, _, _ = normalize_anomaly_risk_level(pred.get('risk_level') or pred.get('severity'))
+                    pred['risk_level'] = r_code
+                    pred['severity'] = r_label
+                    pred['id'] = trx_id
+                    pred['type'] = 'Transaction'
+                    pred['category'] = 'Transaction'
+                    pred['is_anomaly'] = True
+                    pred['xMetric'] = x_val
+                    pred['hour'] = hour
+                    pred['hour_of_day'] = hour
+                    pred['description'] = desc
+                    pred['target_timeline'] = get_current_target_timeline()
+                    anomalies_list.append(pred)
+
+                    scatter_data.append({
+                        "x": x_val,
+                        "y": y_val,
+                        "type": 'Transaction',
+                        "is_anomaly": True,
+                        "label": trx_id
+                    })
             except Exception as e:
-                print(f"Error loading general transaction scatter data: {e}")
+                print(f"Error loading general transaction anomaly/scatter data: {e}")
 
         # Integrate live Action Taken Report (ATR) Findings + Findings Multi-Model Tournament predictions
         atr_anomalies, atr_scatter, atr_scanned_count = _evaluate_atr_findings_for_anomaly()
@@ -1492,7 +1545,7 @@ def get_anomaly_batch():
         top_cat = cat_counts.index[0] if len(cat_counts) > 0 else (detected_categories[0] if detected_categories else "Funding")
 
         all_categories = list(dict.fromkeys(detected_categories + ['Audit Findings', 'Transaction']))
-        total_scanned = int(len(df) + atr_scanned_count)
+        total_scanned = int(len(df) + gen_scanned_count + atr_scanned_count)
         total_anoms = int(len(anomalies_list))
 
         summary = {

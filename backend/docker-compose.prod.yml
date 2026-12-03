@@ -188,6 +188,9 @@ services:
       - IMAGEKIT_PUBLIC_KEY=${IMAGEKIT_PUBLIC_KEY:-}
       - IMAGEKIT_PRIVATE_KEY=${IMAGEKIT_PRIVATE_KEY:-}
       - IMAGEKIT_URL_ENDPOINT=${IMAGEKIT_URL_ENDPOINT:-}
+      - PYTHON_AI_URL=${PYTHON_AI_URL:-http://10.0.0.1:8000}
+      - PYTHON_AI_API_KEY=${PYTHON_AI_API_KEY:-auditsphere_ai_key_2026_k33f01}
+      - INTERNAL_RETRAIN_TOKEN=${INTERNAL_RETRAIN_TOKEN:-dev-internal-token}
       - CLAMAV_ADDRESS=clamav:3310
       - CLAMAV_MODE=required
       # Internal control assessment thresholds (days). Seeded into the settings

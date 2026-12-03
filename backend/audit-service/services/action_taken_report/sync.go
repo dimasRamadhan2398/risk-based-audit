@@ -10,17 +10,220 @@ package action_taken_report
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"strings"
+	gosync "sync"
 	"time"
 
 	"audit-service/models"
+	pkgredis "audit-service/pkg/redis"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
+
+var (
+	webhookMu    gosync.RWMutex
+	webhookDB    *gorm.DB
+	webhookRedis *pkgredis.Client
+)
+
+// SetWebhookRuntime registers the DB and Redis handles used by
+// NotifyAnomalyEngineAsync so ATR pushes include the live active ATR snapshot
+// (needed when python-ai runs on a separate VPS) and invalidate the analytics
+// anomaly cache right away.
+func SetWebhookRuntime(db *gorm.DB, redisClient *pkgredis.Client) {
+	webhookMu.Lock()
+	webhookDB = db
+	webhookRedis = redisClient
+	webhookMu.Unlock()
+}
+
+type anomalyATRItem struct {
+	ID                  string  `json:"id"`
+	AuditResultReportID *string `json:"audit_result_report_id,omitempty"`
+	ReportNumber        string  `json:"report_number"`
+	ReportTitle         string  `json:"report_title"`
+	Department          string  `json:"department"`
+	FindingID           string  `json:"finding_id,omitempty"`
+	FindingTitle        string  `json:"finding_title"`
+	FindingCategory     string  `json:"finding_category"`
+	Recommendation      string  `json:"recommendation"`
+	ActionPlan          string  `json:"action_plan"`
+	PICName             string  `json:"pic_name"`
+	DueDate             *string `json:"due_date,omitempty"`
+	Progress            int     `json:"progress"`
+	Status              string  `json:"status"`
+	IsOverdue           bool    `json:"is_overdue"`
+	OverdueDays         int     `json:"overdue_days"`
+	CreatedAt           string  `json:"created_at"`
+	UpdatedAt           string  `json:"updated_at"`
+}
+
+type anomalyWebhookPayload struct {
+	Trigger string           `json:"trigger"`
+	Source  string           `json:"source"`
+	Replace bool             `json:"replace,omitempty"`
+	Items   []anomalyATRItem `json:"items,omitempty"`
+}
+
+func loadActiveATRWebhookItems(db *gorm.DB, now time.Time) ([]anomalyATRItem, error) {
+	var rows []models.ActionTakenReport
+	if err := db.Model(&models.ActionTakenReport{}).
+		Order("updated_at DESC").Order("id ASC").
+		Limit(500).
+		Find(&rows).Error; err != nil {
+		return nil, err
+	}
+
+	lhaIDs := make([]uuid.UUID, 0, len(rows))
+	seenLHA := make(map[uuid.UUID]struct{}, len(rows))
+	for i := range rows {
+		if rows[i].AuditResultReportID != nil && *rows[i].AuditResultReportID != uuid.Nil {
+			id := *rows[i].AuditResultReportID
+			if _, ok := seenLHA[id]; !ok {
+				seenLHA[id] = struct{}{}
+				lhaIDs = append(lhaIDs, id)
+			}
+		}
+	}
+
+	lhaByID := make(map[uuid.UUID]models.AuditResultReport, len(lhaIDs))
+	if len(lhaIDs) > 0 {
+		var lhas []models.AuditResultReport
+		if err := db.Select("id", "department", "report_title", "title").
+			Where("id IN ?", lhaIDs).
+			Find(&lhas).Error; err == nil {
+			for i := range lhas {
+				lhaByID[lhas[i].ID] = lhas[i]
+			}
+		}
+	}
+
+	items := make([]anomalyATRItem, 0, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		isOverdue, overdueDays := models.ComputeATROverdue(r.DueDate, r.Status, now)
+		item := anomalyATRItem{
+			ID:              r.ID.String(),
+			ReportNumber:    r.ReportNumber,
+			ReportTitle:     r.ReportTitle,
+			FindingID:       r.FindingID,
+			FindingTitle:    r.FindingTitle,
+			FindingCategory: r.FindingCategory,
+			Recommendation:  r.Recommendation,
+			ActionPlan:      r.ActionPlan,
+			PICName:         r.PICName,
+			Progress:        r.Progress,
+			Status:          r.Status,
+			IsOverdue:       isOverdue,
+			OverdueDays:     overdueDays,
+			CreatedAt:       r.CreatedAt.UTC().Format(time.RFC3339),
+			UpdatedAt:       r.UpdatedAt.UTC().Format(time.RFC3339),
+		}
+		if r.AuditResultReportID != nil && *r.AuditResultReportID != uuid.Nil {
+			s := r.AuditResultReportID.String()
+			item.AuditResultReportID = &s
+			if lha, ok := lhaByID[*r.AuditResultReportID]; ok {
+				item.Department = strings.TrimSpace(lha.Department)
+				if item.ReportTitle == "" {
+					if strings.TrimSpace(lha.ReportTitle) != "" {
+						item.ReportTitle = lha.ReportTitle
+					} else {
+						item.ReportTitle = lha.Title
+					}
+				}
+			}
+		}
+		if r.DueDate != nil && !r.DueDate.IsZero() {
+			s := models.ATRDueDate(r.DueDate.UTC()).Format("2006-01-02")
+			item.DueDate = &s
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
+// PushAnomalySnapshot sends the current ATR snapshot to python-ai's
+// /predict/anomaly/atr-webhook endpoint and invalidates the cached anomaly
+// batch in Redis so analytics-service immediately serves updated findings.
+func PushAnomalySnapshot(trigger string) error {
+	if os.Getenv("DISABLE_AI_WEBHOOK") == "true" {
+		return nil
+	}
+
+	baseURL := strings.TrimSpace(os.Getenv("PYTHON_AI_URL"))
+	if baseURL == "" {
+		if _, err := os.Stat("/.dockerenv"); err == nil {
+			baseURL = "http://python-ai:8000"
+		} else {
+			baseURL = "http://localhost:8000"
+		}
+	}
+	apiKey := strings.TrimSpace(os.Getenv("PYTHON_AI_API_KEY"))
+	if apiKey == "" {
+		apiKey = "dev-ai-api-key"
+	}
+	internalToken := strings.TrimSpace(os.Getenv("INTERNAL_RETRAIN_TOKEN"))
+	if internalToken == "" {
+		internalToken = "dev-internal-token"
+	}
+
+	webhookMu.RLock()
+	db := webhookDB
+	rc := webhookRedis
+	webhookMu.RUnlock()
+
+	bodyObj := anomalyWebhookPayload{
+		Trigger: trigger,
+		Source:  "audit-service",
+	}
+	if db != nil {
+		items, err := loadActiveATRWebhookItems(db, time.Now().UTC())
+		if err != nil {
+			log.Printf("[ATR-Webhook] failed loading active ATR snapshot: %v", err)
+		} else {
+			bodyObj.Replace = true
+			bodyObj.Items = items
+		}
+	}
+
+	payload, err := json.Marshal(bodyObj)
+	if err != nil {
+		return err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, strings.TrimRight(baseURL, "/")+"/predict/anomaly/atr-webhook", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", apiKey)
+	req.Header.Set("X-Internal-Token", internalToken)
+
+	client := &http.Client{Timeout: 8 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("atr-webhook returned HTTP %d", resp.StatusCode)
+	}
+
+	if rc != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		_ = rc.Del(ctx, "analytics:v2:batch:anomaly", "analytics:v1:batch:anomaly").Err()
+	}
+	return nil
+}
 
 // NotifyAnomalyEngineAsync fires a non-blocking webhook to python-ai so the
 // Anomaly Detection RetrainScheduler immediately syncs ATR findings and
@@ -30,34 +233,8 @@ func NotifyAnomalyEngineAsync(trigger string) {
 		return
 	}
 	go func() {
-		baseURL := strings.TrimSpace(os.Getenv("PYTHON_AI_URL"))
-		if baseURL == "" {
-			if _, err := os.Stat("/.dockerenv"); err == nil {
-				baseURL = "http://python-ai:8000"
-			} else {
-				baseURL = "http://localhost:8000"
-			}
-		}
-		apiKey := strings.TrimSpace(os.Getenv("PYTHON_AI_API_KEY"))
-		if apiKey == "" {
-			apiKey = "dev-ai-api-key"
-		}
-		internalToken := strings.TrimSpace(os.Getenv("INTERNAL_RETRAIN_TOKEN"))
-		if internalToken == "" {
-			internalToken = "dev-internal-token"
-		}
-		payload := []byte(`{"trigger":"` + trigger + `","source":"audit-service"}`)
-		req, err := http.NewRequest(http.MethodPost, strings.TrimRight(baseURL, "/")+"/predict/anomaly/atr-webhook", bytes.NewReader(payload))
-		if err != nil {
-			return
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-API-Key", apiKey)
-		req.Header.Set("X-Internal-Token", internalToken)
-		client := &http.Client{Timeout: 1500 * time.Millisecond}
-		resp, err := client.Do(req)
-		if err == nil && resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
+		if err := PushAnomalySnapshot(trigger); err != nil {
+			log.Printf("[ATR-Webhook] notify (%s) warning: %v", trigger, err)
 		}
 	}()
 }
