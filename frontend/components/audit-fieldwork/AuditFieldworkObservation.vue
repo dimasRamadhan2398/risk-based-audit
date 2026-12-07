@@ -56,7 +56,7 @@
         <div class="flex items-center justify-center gap-1">
           <UButton icon="i-heroicons-eye" color="neutral" variant="ghost" size="sm" :title="t('common.actions.view') || 'Lihat'" @click="store.viewObservation(row.original)" />
           <UButton v-if="canWrite" icon="i-heroicons-pencil-square" color="primary" variant="ghost" size="sm" :title="t('common.actions.edit') || 'Ubah'" @click="store.editObservation(row.original)" />
-          <UButton v-if="canWrite" icon="i-heroicons-trash" color="error" variant="ghost" size="sm" :title="t('common.actions.delete') || 'Hapus'" @click="store.deleteObservation(row.index)" />
+          <UButton v-if="canWrite" icon="i-heroicons-trash" color="error" variant="ghost" size="sm" :title="t('common.actions.delete') || 'Hapus'" @click="store.deleteObservation(row.original)" />
         </div>
       </template>
     </TableEntities>

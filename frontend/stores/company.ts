@@ -82,8 +82,15 @@ export const useCompanyStore = defineStore('company', () => {
         search: search.value || undefined
       })
 
-      companies.value = response.companies || []
-      pagination.value = response.pagination || pagination.value
+      const rows = response.companies || []
+      const nextPagination = response.pagination || pagination.value
+      if (rows.length === 0 && nextPagination.total > 0 && nextPagination.total_pages > 0 && pagination.value.page > nextPagination.total_pages) {
+        pagination.value.page = nextPagination.total_pages
+        await fetchCompanies()
+        return
+      }
+      companies.value = rows
+      pagination.value = nextPagination
     } catch (error: any) {
       console.error('Failed to fetch companies:', error)
       errorMsg.value = getUserErrorMessage(error, t, { fallbackKey: 'masterData.errors.fetchCompanies' })

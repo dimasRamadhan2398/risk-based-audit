@@ -6,6 +6,7 @@ import (
 	"master-service/pkg/response"
 	"master-service/pkg/validations"
 	companySvc "master-service/services/company"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -64,6 +65,32 @@ func NewCompanyController(companySvc companySvc.CompanyServiceInterface, validat
 }
 func (d *CompanyController) FindAll(ctx *gin.Context) {
 	baseService := base.NewBaseService().WithContext(ctx.Request.Context())
+	_, hasPage := ctx.GetQuery("page")
+	_, hasPageSize := ctx.GetQuery("page_size")
+	_, hasSearch := ctx.GetQuery("search")
+
+	if hasPage || hasPageSize || hasSearch {
+		page, _ := strconv.Atoi(ctx.Query("page"))
+		pageSize, _ := strconv.Atoi(ctx.Query("page_size"))
+		search := ctx.Query("search")
+
+		result, err := d.companySvc.FindPage(baseService, page, pageSize, search)
+		if err != nil {
+			d.RespondError(ctx, err)
+			return
+		}
+		response.OK(ctx, "Companies fetched successfully", gin.H{
+			"companies": result.Companies,
+			"pagination": gin.H{
+				"page":        result.Page,
+				"page_size":   result.PageSize,
+				"total":       result.Total,
+				"total_pages": result.TotalPages,
+			},
+		})
+		return
+	}
+
 	companies, err := d.companySvc.FindAll(baseService)
 	if err != nil {
 		d.RespondError(ctx, err)

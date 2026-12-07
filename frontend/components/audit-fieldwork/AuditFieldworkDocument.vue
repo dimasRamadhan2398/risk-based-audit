@@ -72,7 +72,7 @@
               color="error" 
               variant="ghost" 
               size="sm" 
-              @click="store.deleteDocument(row.index)" />
+              @click="store.deleteDocument(row.original)" />
           </UTooltip>
         </div>
       </template>

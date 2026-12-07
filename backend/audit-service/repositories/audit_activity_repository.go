@@ -158,7 +158,7 @@ func (r *AuditActivityRepository) FindMany(offset, limit int, search string, ann
 		query = query.Where("status = ?", *status)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Order("created_at DESC").Find(&activities).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&activities).Error; err != nil {
 		return nil, err
 	}
 

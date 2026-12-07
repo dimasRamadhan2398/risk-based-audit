@@ -219,8 +219,8 @@ func (r *UserRepository) FindMany(offset, limit int, search, department string, 
 	query := r.GetDB().Model(&models.User{}).Preload("Roles")
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("username LIKE ? OR email LIKE ? OR full_name LIKE ?", searchPattern, searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(username) LIKE ? OR LOWER(email) LIKE ? OR LOWER(full_name) LIKE ?", searchPattern, searchPattern, searchPattern)
 	}
 
 	if department != "" {
@@ -231,7 +231,7 @@ func (r *UserRepository) FindMany(offset, limit int, search, department string, 
 		query = query.Where("is_active = ?", *isActive)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Find(&users).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&users).Error; err != nil {
 		return nil, err
 	}
 
@@ -244,8 +244,8 @@ func (r *UserRepository) Count(search, department string, isActive *bool) (int64
 	query := r.GetDB().Model(&models.User{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("username LIKE ? OR email LIKE ? OR full_name LIKE ?", searchPattern, searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(username) LIKE ? OR LOWER(email) LIKE ? OR LOWER(full_name) LIKE ?", searchPattern, searchPattern, searchPattern)
 	}
 
 	if department != "" {

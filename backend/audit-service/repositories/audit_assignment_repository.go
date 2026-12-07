@@ -112,7 +112,7 @@ func (r *AuditAssignmentRepository) FindMany(offset, limit int, search string, a
 		query = query.Where("status = ?", *status)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Order("created_at DESC").Find(&assignments).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&assignments).Error; err != nil {
 		return nil, err
 	}
 

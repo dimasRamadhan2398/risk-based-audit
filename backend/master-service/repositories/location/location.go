@@ -4,6 +4,7 @@ import (
 	"master-service/models"
 	apperrors "master-service/pkg/errors"
 	"master-service/repositories"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -100,7 +101,7 @@ func (r *LocationRepository) FindAll(filter LocationFilter) ([]*models.Location,
 	if filter.RegionID != nil {
 		query = query.Where("region_id = ?", *filter.RegionID)
 	}
-	if err := query.Find(&locations).Error; err != nil {
+	if err := query.Order("name ASC, id ASC").Find(&locations).Error; err != nil {
 		return nil, err
 	}
 	return locations, nil
@@ -112,11 +113,11 @@ func (r *LocationRepository) FindMany(offset, limit int, search string) ([]*mode
 	query := r.GetDB().Model(&models.Location{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("name LIKE ? OR resource LIKE ? OR action LIKE ?", searchPattern, searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(city) LIKE ? OR LOWER(province) LIKE ?", searchPattern, searchPattern, searchPattern)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Find(&locations).Error; err != nil {
+	if err := query.Order("name ASC, id ASC").Offset(offset).Limit(limit).Find(&locations).Error; err != nil {
 		return nil, err
 	}
 
@@ -129,8 +130,8 @@ func (r *LocationRepository) Count(search string) (int64, error) {
 	query := r.GetDB().Model(&models.Location{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("name LIKE ? OR resource LIKE ? OR action LIKE ?", searchPattern, searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(city) LIKE ? OR LOWER(province) LIKE ?", searchPattern, searchPattern, searchPattern)
 	}
 
 	if err := query.Count(&count).Error; err != nil {

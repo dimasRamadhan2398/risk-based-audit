@@ -152,6 +152,9 @@ func (d *DepartmentController) List(ctx *gin.Context) {
 	}
 	if ps := ctx.Query("page_size"); ps != "" {
 		if parsed, err := strconv.Atoi(ps); err == nil && parsed > 0 {
+			if parsed > 1000 {
+				parsed = 1000
+			}
 			pageSize = parsed
 		}
 	}

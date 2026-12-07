@@ -96,7 +96,7 @@
               color="error"
               variant="ghost"
               size="sm"
-              @click="store.deleteInterview(row.index)"
+              @click="store.deleteInterview(row.original)"
             />
           </UTooltip>
         </div>

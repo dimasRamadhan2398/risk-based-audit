@@ -11,8 +11,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	defaultCompanyPageSize = 10
+	maxCompanyPageSize     = 1000
+)
+
+type CompanyPage struct {
+	Companies  []models.Company
+	Page       int
+	PageSize   int
+	Total      int64
+	TotalPages int
+}
+
 type CompanyServiceInterface interface {
 	FindAll(ctx *base.BaseService) (*[]models.Company, error)
+	FindPage(ctx *base.BaseService, page, pageSize int, search string) (*CompanyPage, error)
 	FindById(ctx *base.BaseService, id string) (*models.Company, error)
 	Create(ctx *base.BaseService, company *models.Company) (*models.Company, error)
 	Update(ctx *base.BaseService, id string, company *models.Company) (*models.Company, error)
@@ -81,6 +95,44 @@ func (s *CompanyService) FindAll(ctx *base.BaseService) (*[]models.Company, erro
 		}
 	}
 	return &result, nil
+}
+
+func (s *CompanyService) FindPage(ctx *base.BaseService, page, pageSize int, search string) (*CompanyPage, error) {
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = defaultCompanyPageSize
+	}
+	if pageSize > maxCompanyPageSize {
+		pageSize = maxCompanyPageSize
+	}
+
+	offset := (page - 1) * pageSize
+	rows, total, err := s.companyRepo.FindPage(offset, pageSize, strings.TrimSpace(search))
+	if err != nil {
+		return nil, apperrors.DB(err, apperrors.OpRead, "Failed to load companies.")
+	}
+
+	items := make([]models.Company, 0, len(rows))
+	for _, company := range rows {
+		if company != nil {
+			items = append(items, *company)
+		}
+	}
+
+	totalPages := 0
+	if total > 0 {
+		totalPages = int((total + int64(pageSize) - 1) / int64(pageSize))
+	}
+
+	return &CompanyPage{
+		Companies:  items,
+		Page:       page,
+		PageSize:   pageSize,
+		Total:      total,
+		TotalPages: totalPages,
+	}, nil
 }
 func (s *CompanyService) FindById(ctx *base.BaseService, id string) (*models.Company, error) {
 	companyID, err := uuid.Parse(id)

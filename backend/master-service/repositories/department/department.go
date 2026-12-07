@@ -4,6 +4,7 @@ import (
 	"master-service/models"
 	apperrors "master-service/pkg/errors"
 	"master-service/repositories"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -95,7 +96,7 @@ func (r *DepartmentRepository) FindByName(name string) (*models.Department, erro
 // FindAll finds all companys
 func (r *DepartmentRepository) FindAll() ([]*models.Department, error) {
 	var companys []*models.Department
-	if err := r.GetDB().Find(&companys).Error; err != nil {
+	if err := r.GetDB().Order("department_code ASC, id ASC").Find(&companys).Error; err != nil {
 		return nil, err
 	}
 	return companys, nil
@@ -107,14 +108,14 @@ func (r *DepartmentRepository) FindMany(offset, limit int, search string) ([]*mo
 	query := r.GetDB().Model(&models.Department{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
 		query = query.Where(
-			"department_code LIKE ? OR department_name LIKE ? OR department_description LIKE ?",
+			"LOWER(department_code) LIKE ? OR LOWER(department_name) LIKE ? OR LOWER(department_description) LIKE ?",
 			searchPattern, searchPattern, searchPattern,
 		)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Find(&companys).Error; err != nil {
+	if err := query.Order("department_code ASC, id ASC").Offset(offset).Limit(limit).Find(&companys).Error; err != nil {
 		return nil, err
 	}
 
@@ -127,9 +128,9 @@ func (r *DepartmentRepository) Count(search string) (int64, error) {
 	query := r.GetDB().Model(&models.Department{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
 		query = query.Where(
-			"department_code LIKE ? OR department_name LIKE ? OR department_description LIKE ?",
+			"LOWER(department_code) LIKE ? OR LOWER(department_name) LIKE ? OR LOWER(department_description) LIKE ?",
 			searchPattern, searchPattern, searchPattern,
 		)
 	}

@@ -12,11 +12,11 @@
             </div>
           </template>
 
-          <UTable :rows="devices" :columns="columns" :ui="{ th: 'bg-gray-100 dark:bg-gray-800/50' }">
-            <template #created_at-data="{ row }">
+          <UTable :data="devices" :columns="columns" :ui="{ th: 'bg-gray-100 dark:bg-gray-800/50' }">
+            <template #created_at-cell="{ row }">
               {{ formatDate(row.original.created_at) }}
             </template>
-            <template #actions-data="{ row }">
+            <template #actions-cell="{ row }">
               <UButton
                 color="error"
                 variant="ghost"
@@ -27,7 +27,7 @@
           </UTable>
         </UCard>
 
-        <UModal v-model="showQRModal" :ui="{ content: 'w-[calc(100vw-2rem)] sm:w-full sm:max-w-md' }">
+        <UModal v-model:open="showQRModal" :ui="{ content: 'w-[calc(100vw-2rem)] sm:w-full sm:max-w-md' }">
           <UCard>
             <template #header>{{ t('settings.devices.registerTitle') }}</template>
             <div class="flex flex-col items-center py-6">

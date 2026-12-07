@@ -110,7 +110,7 @@ func (r *AuditMandateRepository) FindMany(offset, limit int, search string, isAc
 		query = query.Where("is_active = ?", *isActive)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Order("created_at DESC").Find(&mandates).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&mandates).Error; err != nil {
 		return nil, err
 	}
 

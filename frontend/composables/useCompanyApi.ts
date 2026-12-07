@@ -48,6 +48,7 @@ export const useCompanyApi = () => {
     // ofetch drops undefined values, so unset params are simply omitted.
     const response = await $fetch<any>(`${getBaseUrl()}/companies`, {
       method: 'GET',
+      cache: 'no-store',
       query: {
         page: params?.page || undefined,
         page_size: params?.page_size || undefined,
@@ -56,10 +57,12 @@ export const useCompanyApi = () => {
     })
 
     const rawData = response.data
+    const serverPagination = (!Array.isArray(rawData) && rawData?.pagination) || response.pagination
     let list: any[] = Array.isArray(rawData) ? rawData : (rawData?.companies || response.companies || [])
 
-    // If API returned un-filtered array and search was requested, filter client-side as fallback
-    if (params?.search && params.search.trim()) {
+    // Fallback when an older backend returns the full unpaginated array:
+    // filter and slice client-side so pages 2..N show distinct rows.
+    if (!serverPagination && params?.search && params.search.trim()) {
       const q = params.search.toLowerCase().trim()
       list = list.filter((c: any) =>
         (c.company_name || c.name || '').toLowerCase().includes(q) ||
@@ -70,18 +73,35 @@ export const useCompanyApi = () => {
     }
 
     const normalized = list.map(normalizeCompany)
+    const page = Math.max(1, Number(serverPagination?.page ?? params?.page) || 1)
+    const pageSize = Math.max(1, Number(serverPagination?.page_size ?? params?.page_size) || 10)
 
-    const page = params?.page || 1
-    const pageSize = params?.page_size || 10
+    if (serverPagination) {
+      const total = Number(serverPagination.total ?? normalized.length)
+      const totalPages = Number(serverPagination.total_pages ?? (total > 0 ? Math.ceil(total / pageSize) : 0))
+      return {
+        companies: normalized,
+        pagination: {
+          page,
+          page_size: pageSize,
+          total,
+          total_pages: totalPages
+        }
+      }
+    }
+
     const total = normalized.length
+    const totalPages = total > 0 ? Math.ceil(total / pageSize) : 0
+    const safePage = totalPages > 0 ? Math.min(page, totalPages) : 1
+    const start = (safePage - 1) * pageSize
 
     return {
-      companies: normalized,
-      pagination: (!Array.isArray(rawData) && rawData?.pagination) || response.pagination || {
-        page,
+      companies: normalized.slice(start, start + pageSize),
+      pagination: {
+        page: safePage,
         page_size: pageSize,
         total,
-        total_pages: Math.max(1, Math.ceil(total / pageSize))
+        total_pages: totalPages
       }
     }
   }

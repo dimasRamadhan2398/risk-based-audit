@@ -6,6 +6,7 @@ import { useAuditFieldworkStore } from './audit-fieldwork'
 import { useToastNotification } from '~/components/shared/ToastNotification.vue'
 import { extractErrorMessage } from '~/utils/error'
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl'
+import { fetchAllCrudPages } from '~/utils/clientPagination'
 import { useI18n } from '~/composables/useI18n'
 import { useGlobalModalStore } from '~/stores/global-modal'
 import { useActionTakenReportStore } from '~/stores/action-taken-report'
@@ -313,15 +314,9 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
     errorMsg.value = ''
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const response: any = await $fetch(`${baseUrl}/audit-result-reports`, { method: 'GET' })
-      let items: any[] = []
-      if (response && response.data && Array.isArray(response.data.items)) {
-        items = response.data.items
-      } else if (response && Array.isArray(response.items)) {
-        items = response.items
-      } else if (Array.isArray(response)) {
-        items = response
-      }
+      const items = await fetchAllCrudPages<any>(`${baseUrl}/audit-result-reports`, {
+        cache: 'no-store'
+      })
 
       reportList.value = items.map(mapReportItem)
     } catch (error) {

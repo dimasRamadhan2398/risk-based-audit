@@ -1,11 +1,12 @@
 <template>
   <div>
     <TableEntities
+      v-model:page="currentPage"
       :data="store.filteredPlans"
       :columns="store.columns"
+      :items-per-page="store.paginations.pageSize || 10"
       :empty-state="{ icon: 'i-heroicons-circle-stack-20-solid', label: t('annualAudit.table.empty') }"
       class="w-full text-sm text-left"
-      :pagination="store.pagination"
     >
       <template #activity-cell="{ row }">
         <div class="py-2">
@@ -145,6 +146,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import { useRbac } from '~/composables/useRbac'
 import { useAnnualPlanStore } from '~/stores/annual-audit'
 import { useI18n } from '~/composables/useI18n'
@@ -155,6 +157,14 @@ import { summarizeAnnualPlan } from '~/utils/annualPlanSummary'
 const store = useAnnualPlanStore()
 const { t } = useI18n()
 const { canWrite } = useRbac()
+
+const currentPage = ref(1)
+watch(
+  [() => store.searchCode, () => store.selectedDepartment, () => store.selectedStatus],
+  () => {
+    currentPage.value = 1
+  }
+)
 
 // Per-plan roll-up (count, mandays, auditors, months, risk coverage); the list never renders one element per activity.
 const summaryOf = (plan: Parameters<typeof summarizeAnnualPlan>[0]) => summarizeAnnualPlan(plan, act => store.activityRiskName(act as Parameters<typeof store.activityRiskName>[0]))

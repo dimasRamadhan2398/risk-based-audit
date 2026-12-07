@@ -356,8 +356,8 @@
                 {{ (store.historyPage - 1) * store.historyPageSize + 1 }}-{{ Math.min(store.historyPage * store.historyPageSize, store.historyCharters.length) }} of {{ store.historyCharters.length }}
               </span>
               <UPagination
-                :model-value="store.historyPage"
-                @update:model-value="(p: number) => { store.historyPage = p }"
+                :page="store.historyPage"
+                @update:page="(p: number) => { store.historyPage = p }"
                 :items-per-page="store.historyPageSize"
                 :total="store.historyCharters.length"
                 size="sm"

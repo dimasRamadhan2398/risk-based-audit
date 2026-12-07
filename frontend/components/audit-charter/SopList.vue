@@ -250,7 +250,7 @@
               Total: {{ store.pagination.total }} (Hal. {{ store.pagination.page }})
             </span>
             <UPagination
-              v-model:page="store.pagination.page"
+              :page="store.pagination.page"
               :total="store.pagination.total"
               :items-per-page="store.pagination.page_size"
               size="xs"

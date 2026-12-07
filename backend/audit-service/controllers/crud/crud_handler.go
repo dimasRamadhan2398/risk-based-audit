@@ -56,14 +56,27 @@ type ItemsDecorator func(c *gin.Context, items interface{}) (interface{}, error)
 func ListWithItems(db *gorm.DB, modelName string, newSlice func() interface{}, decorate ItemsDecorator, preloads ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
-		pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "20"))
+		pageSizeParam := c.Query("page_size")
+		if pageSizeParam == "" {
+			pageSizeParam = c.Query("limit")
+		}
+		if pageSizeParam == "" {
+			pageSizeParam = c.Query("per_page")
+		}
+		if pageSizeParam == "" {
+			pageSizeParam = "20"
+		}
+		pageSize, _ := strconv.Atoi(pageSizeParam)
 		search := c.Query("search")
 
 		if page < 1 {
 			page = 1
 		}
-		if pageSize < 1 || pageSize > 100 {
+		if pageSize < 1 {
 			pageSize = 20
+		}
+		if pageSize > 100 {
+			pageSize = 100
 		}
 		offset := (page - 1) * pageSize
 
@@ -111,7 +124,7 @@ func ListWithItems(db *gorm.DB, modelName string, newSlice func() interface{}, d
 
 		// Apply filters from query params; unknown columns are ignored
 		for key, values := range c.Request.URL.Query() {
-			if key == "page" || key == "page_size" || key == "search" || key == "order" {
+			if key == "page" || key == "page_size" || key == "limit" || key == "per_page" || key == "search" || key == "order" {
 				continue
 			}
 			col := toSnakeCase(key)
@@ -124,7 +137,7 @@ func ListWithItems(db *gorm.DB, modelName string, newSlice func() interface{}, d
 		}
 
 		var total int64
-		if err := query.Count(&total).Error; err != nil {
+		if err := query.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 			response.InternalServerError(c, "Failed to fetch "+modelName)
 			return
 		}

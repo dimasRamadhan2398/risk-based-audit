@@ -28,6 +28,7 @@ export const useEmployeeApi = () => {
     // ofetch drops undefined values, so unset params are simply omitted.
     const response = await $fetch<any>(`${getBaseUrl()}/employees`, {
       method: 'GET',
+      cache: 'no-store',
       query: {
         page: params?.page || undefined,
         page_size: params?.page_size || undefined,
@@ -35,13 +36,15 @@ export const useEmployeeApi = () => {
       }
     })
 
+    const paginationData = response.data?.pagination || response.pagination
+
     // Handle different response formats: response.data as array, or response.data.employees, or response.employees
     let employeesList: Employee[] = Array.isArray(response.data)
       ? response.data
       : (response.data?.employees || response.employees || response.data?.data || [])
 
-    // Support client-side search filtering if query provided
-    if (params?.search && params.search.trim()) {
+    // Only filter & slice client-side when the server returned an unpaginated array.
+    if (!paginationData && params?.search && params.search.trim()) {
       const q = params.search.trim().toLowerCase()
       employeesList = employeesList.filter((emp: any) =>
         emp.full_name?.toLowerCase().includes(q)
@@ -51,11 +54,24 @@ export const useEmployeeApi = () => {
       )
     }
 
-    const paginationData = response.data?.pagination || response.pagination
     const total = paginationData?.total ?? employeesList.length
     const pageSize = paginationData?.page_size ?? (params?.page_size || 10)
     const page = paginationData?.page ?? (params?.page || 1)
-    const totalPages = paginationData?.total_pages ?? (Math.ceil(total / pageSize) || 1)
+    const totalPages = paginationData?.total_pages ?? (total > 0 ? Math.ceil(total / pageSize) : 0)
+
+    if (!paginationData) {
+      const safePage = totalPages > 0 ? Math.min(Math.max(1, page), totalPages) : 1
+      const start = (safePage - 1) * pageSize
+      return {
+        employees: employeesList.slice(start, start + pageSize),
+        pagination: {
+          page: safePage,
+          page_size: pageSize,
+          total,
+          total_pages: totalPages
+        }
+      }
+    }
 
     return {
       employees: employeesList,

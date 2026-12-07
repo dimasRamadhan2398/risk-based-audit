@@ -412,6 +412,11 @@ func (ctrl *UserController) ListUsers(c *gin.Context) {
 		Search:     c.Query("search"),
 		Department: c.Query("department"),
 	}
+	if isActiveParam := c.Query("is_active"); isActiveParam != "" {
+		if parsed, err := strconv.ParseBool(isActiveParam); err == nil {
+			req.IsActive = &parsed
+		}
+	}
 
 	users, pagination, err := ctrl.userService.ListUsers(c.Request.Context(), req)
 	if err != nil {

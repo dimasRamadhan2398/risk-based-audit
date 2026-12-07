@@ -79,7 +79,7 @@
               color="error" 
               variant="ghost" 
               size="sm" 
-              @click="store.deleteSample(row.index)" />
+              @click="store.deleteSample(row.original)" />
           </UTooltip>
         </div>
       </template>

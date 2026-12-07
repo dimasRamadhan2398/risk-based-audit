@@ -1,6 +1,8 @@
 package repositories
 
 import (
+	"strings"
+
 	"auth-service/models"
 	apperrors "auth-service/pkg/errors"
 
@@ -79,7 +81,7 @@ func (r *RoleRepository) FindByName(name string) (*models.Role, error) {
 // FindAll finds all roles
 func (r *RoleRepository) FindAll() ([]*models.Role, error) {
 	var roles []*models.Role
-	if err := r.GetDB().Preload("Permissions").Find(&roles).Error; err != nil {
+	if err := r.GetDB().Preload("Permissions").Order("name ASC, id ASC").Find(&roles).Error; err != nil {
 		return nil, err
 	}
 	return roles, nil
@@ -91,11 +93,11 @@ func (r *RoleRepository) FindMany(offset, limit int, search string) ([]*models.R
 	query := r.GetDB().Model(&models.Role{}).Preload("Permissions")
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("name LIKE ? OR description LIKE ?", searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(description) LIKE ?", searchPattern, searchPattern)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Find(&roles).Error; err != nil {
+	if err := query.Order("name ASC, id ASC").Offset(offset).Limit(limit).Find(&roles).Error; err != nil {
 		return nil, err
 	}
 
@@ -108,8 +110,8 @@ func (r *RoleRepository) Count(search string) (int64, error) {
 	query := r.GetDB().Model(&models.Role{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
-		query = query.Where("name LIKE ? OR description LIKE ?", searchPattern, searchPattern)
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(description) LIKE ?", searchPattern, searchPattern)
 	}
 
 	if err := query.Count(&count).Error; err != nil {

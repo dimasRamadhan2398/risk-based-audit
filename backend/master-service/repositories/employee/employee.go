@@ -205,8 +205,9 @@ func applyEmployeeSearch(q *gorm.DB, search string) *gorm.DB {
 	return q.Where(
 		"LOWER(employee_code) LIKE ? ESCAPE '"+employeeSearchEscape+"' OR "+
 			"LOWER(full_name) LIKE ? ESCAPE '"+employeeSearchEscape+"' OR "+
-			"LOWER(email) LIKE ? ESCAPE '"+employeeSearchEscape+"'",
-		pattern, pattern, pattern,
+			"LOWER(email) LIKE ? ESCAPE '"+employeeSearchEscape+"' OR "+
+			"LOWER(phone) LIKE ? ESCAPE '"+employeeSearchEscape+"'",
+		pattern, pattern, pattern, pattern,
 	)
 }
 

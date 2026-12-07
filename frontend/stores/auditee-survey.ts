@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl';
 import { extractErrorMessage } from '~/utils/error';
+import { fetchAllCrudPages } from '~/utils/clientPagination';
 
 export interface AuditeeSurvey {
   id?: string;
@@ -29,16 +30,9 @@ export const useAuditeeSurveyStore = defineStore('auditee-survey', () => {
     errorMsg.value = '';
     try {
       const baseUrl = getAuditServiceBaseUrl();
-      const response: any = await $fetch(`${baseUrl}/auditee-surveys`, {
-        method: 'GET'
+      surveys.value = await fetchAllCrudPages<AuditeeSurvey>(`${baseUrl}/auditee-surveys`, {
+        cache: 'no-store'
       });
-      if (response && Array.isArray(response.items)) {
-        surveys.value = response.items;
-      } else if (Array.isArray(response)) {
-        surveys.value = response;
-      } else if (response && Array.isArray(response.data)) {
-        surveys.value = response.data;
-      }
     } catch (error: any) {
       console.error('Failed to fetch auditee surveys:', error);
       errorMsg.value = extractErrorMessage(error, 'Failed to load auditee surveys.');

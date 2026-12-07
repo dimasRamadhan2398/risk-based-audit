@@ -7,6 +7,7 @@ import { useToastNotification } from '~/components/shared/ToastNotification.vue'
 import { extractErrorMessage } from '~/utils/error'
 import { openProtectedFile } from '~/utils/authedFile'
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl'
+import { fetchAllCrudPages } from '~/utils/clientPagination'
 import type { Employee, Department } from '~/types/master'
 import { useEmployeeApi } from '~/composables/useEmployeeApi'
 import { useDepartmentApi } from '~/composables/useDepartmentApi'
@@ -198,30 +199,24 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       try {
         const baseUrl = getAuditServiceBaseUrl()
         const results = await Promise.allSettled([
-          $fetch(`${baseUrl}/fieldwork/interviews?assignmentLetterId=${assignmentLetterId}`),
-          $fetch(`${baseUrl}/fieldwork/observations?assignmentLetterId=${assignmentLetterId}`),
-          $fetch(`${baseUrl}/fieldwork/documents?assignmentLetterId=${assignmentLetterId}`),
-          $fetch(`${baseUrl}/fieldwork/samples?assignmentLetterId=${assignmentLetterId}`),
-          $fetch(`${baseUrl}/fieldwork/test-controls?assignmentLetterId=${assignmentLetterId}`)
+          fetchAllCrudPages<InterviewItem>(`${baseUrl}/fieldwork/interviews?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' }),
+          fetchAllCrudPages<ObservationItem>(`${baseUrl}/fieldwork/observations?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' }),
+          fetchAllCrudPages<DocumentItem>(`${baseUrl}/fieldwork/documents?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' }),
+          fetchAllCrudPages<SampleItem>(`${baseUrl}/fieldwork/samples?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' }),
+          fetchAllCrudPages<TestControlItem>(`${baseUrl}/fieldwork/test-controls?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
         ])
 
-        const [interviewsRes, observationsRes, documentsRes, samplesRes, testControlsRes] = results.map((r: any) =>
-          r.status === 'fulfilled' ? r.value : null
-        ) as any[]
-
-        const interviewsList = interviewsRes?.data?.items || interviewsRes?.items || (Array.isArray(interviewsRes) ? interviewsRes : [])
-        const observationsList = observationsRes?.data?.items || observationsRes?.items || (Array.isArray(observationsRes) ? observationsRes : [])
-        const documentsList = documentsRes?.data?.items || documentsRes?.items || (Array.isArray(documentsRes) ? documentsRes : [])
-        const samplesList = samplesRes?.data?.items || samplesRes?.items || (Array.isArray(samplesRes) ? samplesRes : [])
-        const testControlsList = testControlsRes?.data?.items || testControlsRes?.items || (Array.isArray(testControlsRes) ? testControlsRes : [])
+        const [interviewsList, observationsList, documentsList, samplesList, testControlsList] = results.map((r: any) =>
+          r.status === 'fulfilled' && Array.isArray(r.value) ? r.value : []
+        ) as [InterviewItem[], ObservationItem[], DocumentItem[], SampleItem[], TestControlItem[]]
 
         // Only what the API returned; an empty response (or a failed request) means no records for that list.
         fieldworkData.value[assignmentLetterId] = {
-          interviews: Array.isArray(interviewsList) ? interviewsList : [],
-          observations: Array.isArray(observationsList) ? observationsList : [],
-          documents: Array.isArray(documentsList) ? documentsList : [],
-          samples: Array.isArray(samplesList) ? samplesList : [],
-          testControls: Array.isArray(testControlsList) ? testControlsList : []
+          interviews: interviewsList,
+          observations: observationsList,
+          documents: documentsList,
+          samples: samplesList,
+          testControls: testControlsList
         }
 
         // Keep whatever loaded, but a failed request is still an error: set the error state and toast once.
@@ -258,12 +253,9 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     if (!assignmentLetterId) return
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const res: any = await $fetch(`${baseUrl}/fieldwork/interviews?assignmentLetterId=${assignmentLetterId}`)
-      const list = res?.data?.items || res?.items || (Array.isArray(res) ? res : null)
+      const list = await fetchAllCrudPages<InterviewItem>(`${baseUrl}/fieldwork/interviews?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
       ensureFieldworkDataHolder(assignmentLetterId)
-      if (Array.isArray(list)) {
-        fieldworkData.value[assignmentLetterId]!.interviews = list
-      }
+      fieldworkData.value[assignmentLetterId]!.interviews = list
     } catch (error) {
       console.error('Failed to fetch interviews:', error)
     }
@@ -273,12 +265,9 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     if (!assignmentLetterId) return
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const res: any = await $fetch(`${baseUrl}/fieldwork/observations?assignmentLetterId=${assignmentLetterId}`)
-      const list = res?.data?.items || res?.items || (Array.isArray(res) ? res : null)
+      const list = await fetchAllCrudPages<ObservationItem>(`${baseUrl}/fieldwork/observations?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
       ensureFieldworkDataHolder(assignmentLetterId)
-      if (Array.isArray(list)) {
-        fieldworkData.value[assignmentLetterId]!.observations = list
-      }
+      fieldworkData.value[assignmentLetterId]!.observations = list
     } catch (error) {
       console.error('Failed to fetch observations:', error)
     }
@@ -288,12 +277,9 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     if (!assignmentLetterId) return
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const res: any = await $fetch(`${baseUrl}/fieldwork/documents?assignmentLetterId=${assignmentLetterId}`)
-      const list = res?.data?.items || res?.items || (Array.isArray(res) ? res : null)
+      const list = await fetchAllCrudPages<DocumentItem>(`${baseUrl}/fieldwork/documents?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
       ensureFieldworkDataHolder(assignmentLetterId)
-      if (Array.isArray(list)) {
-        fieldworkData.value[assignmentLetterId]!.documents = list
-      }
+      fieldworkData.value[assignmentLetterId]!.documents = list
     } catch (error) {
       console.error('Failed to fetch documents:', error)
     }
@@ -303,12 +289,9 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     if (!assignmentLetterId) return
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const res: any = await $fetch(`${baseUrl}/fieldwork/samples?assignmentLetterId=${assignmentLetterId}`)
-      const list = res?.data?.items || res?.items || (Array.isArray(res) ? res : null)
+      const list = await fetchAllCrudPages<SampleItem>(`${baseUrl}/fieldwork/samples?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
       ensureFieldworkDataHolder(assignmentLetterId)
-      if (Array.isArray(list)) {
-        fieldworkData.value[assignmentLetterId]!.samples = list
-      }
+      fieldworkData.value[assignmentLetterId]!.samples = list
     } catch (error) {
       console.error('Failed to fetch samples:', error)
     }
@@ -318,15 +301,20 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     if (!assignmentLetterId) return
     try {
       const baseUrl = getAuditServiceBaseUrl()
-      const res: any = await $fetch(`${baseUrl}/fieldwork/test-controls?assignmentLetterId=${assignmentLetterId}`)
-      const list = res?.data?.items || res?.items || (Array.isArray(res) ? res : null)
+      const list = await fetchAllCrudPages<TestControlItem>(`${baseUrl}/fieldwork/test-controls?assignmentLetterId=${assignmentLetterId}`, { cache: 'no-store' })
       ensureFieldworkDataHolder(assignmentLetterId)
-      if (Array.isArray(list)) {
-        fieldworkData.value[assignmentLetterId]!.testControls = list
-      }
+      fieldworkData.value[assignmentLetterId]!.testControls = list
     } catch (error) {
       console.error('Failed to fetch test controls:', error)
     }
+  }
+
+  const resolveDeleteTarget = <T extends { id?: any }>(list: T[], target: number | T) => {
+    if (typeof target === 'number') {
+      return { index: target, item: list[target] }
+    }
+    const index = list.findIndex(entry => entry === target || (target?.id !== undefined && entry.id === target.id))
+    return { index, item: index >= 0 ? list[index] : target }
   }
 
   // Cache invalidation: called when data is modified
@@ -709,10 +697,10 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     toast.info(t('toasts.fieldwork.notUploaded', { name: targetName }))
   }
 
-  const deleteInterview = async (index: number) => {
+  const deleteInterview = async (target: number | InterviewItem) => {
     const toast = useToastNotification()
     if (!selectedAssignmentLetter.value) return
-    const item = interviews.value[index]
+    const { index, item } = resolveDeleteTarget(interviews.value, target)
     if (!item || !await useGlobalModalStore().confirmDelete({ description: 'Apakah Anda yakin ingin menghapus data wawancara ini?' })) return
     loading.value = true
     try {
@@ -720,14 +708,14 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       await $fetch(`${baseUrl}/fieldwork/interviews/${item.id}`, {
         method: 'DELETE'
       })
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.interviews) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.interviews) {
         fieldworkData.value[selectedAssignmentLetter.value]!.interviews.splice(index, 1)
       }
       await fetchInterviews(selectedAssignmentLetter.value)
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.interview') }))
     } catch (error) {
       console.error('API delete error, applying local delete:', error)
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.interviews) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.interviews) {
         fieldworkData.value[selectedAssignmentLetter.value]!.interviews.splice(index, 1)
       }
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.interview') }))
@@ -958,10 +946,10 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     }
   }
 
-  const deleteObservation = async (index: number) => {
+  const deleteObservation = async (target: number | ObservationItem) => {
     const toast = useToastNotification()
     if (!selectedAssignmentLetter.value) return
-    const item = observations.value[index]
+    const { index, item } = resolveDeleteTarget(observations.value, target)
     if (!item || !await useGlobalModalStore().confirmDelete({ description: 'Are you sure you want to delete this observation?' })) return
     loading.value = true
     try {
@@ -969,14 +957,14 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       await $fetch(`${baseUrl}/fieldwork/observations/${item.id}`, {
         method: 'DELETE'
       })
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.observations) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.observations) {
         fieldworkData.value[selectedAssignmentLetter.value]!.observations.splice(index, 1)
       }
       await fetchObservations(selectedAssignmentLetter.value)
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.observation') }))
     } catch (error) {
       console.error('API delete error, applying local delete:', error)
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.observations) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.observations) {
         fieldworkData.value[selectedAssignmentLetter.value]!.observations.splice(index, 1)
       }
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.observation') }))
@@ -1212,10 +1200,10 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     return downloadInterviewFile(item)
   }
 
-  const deleteDocument = async (index: number) => {
+  const deleteDocument = async (target: number | DocumentItem) => {
     const toast = useToastNotification()
     if (!selectedAssignmentLetter.value) return
-    const item = documents.value[index]
+    const { index, item } = resolveDeleteTarget(documents.value, target)
     if (!item || !await useGlobalModalStore().confirmDelete({ description: 'Are you sure you want to delete this document?' })) return
     loading.value = true
     try {
@@ -1223,14 +1211,14 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       await $fetch(`${baseUrl}/fieldwork/documents/${item.id}`, {
         method: 'DELETE'
       })
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.documents) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.documents) {
         fieldworkData.value[selectedAssignmentLetter.value]!.documents.splice(index, 1)
       }
       await fetchDocuments(selectedAssignmentLetter.value)
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.document') }))
     } catch (error) {
       console.error('API delete error, applying local delete:', error)
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.documents) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.documents) {
         fieldworkData.value[selectedAssignmentLetter.value]!.documents.splice(index, 1)
       }
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.document') }))
@@ -1508,10 +1496,10 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     }
   }
 
-  const deleteSample = async (index: number) => {
+  const deleteSample = async (target: number | SampleItem) => {
     const toast = useToastNotification()
     if (!selectedAssignmentLetter.value) return
-    const item = samples.value[index]
+    const { index, item } = resolveDeleteTarget(samples.value, target)
     if (!item || !await useGlobalModalStore().confirmDelete({ description: 'Are you sure you want to delete this sample?' })) return
     loading.value = true
     try {
@@ -1519,14 +1507,14 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       await $fetch(`${baseUrl}/fieldwork/samples/${item.id}`, {
         method: 'DELETE'
       })
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.samples) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.samples) {
         fieldworkData.value[selectedAssignmentLetter.value]!.samples.splice(index, 1)
       }
       await fetchSamples(selectedAssignmentLetter.value)
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.sample') }))
     } catch (error) {
       console.error('API delete error, applying local delete:', error)
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.samples) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.samples) {
         fieldworkData.value[selectedAssignmentLetter.value]!.samples.splice(index, 1)
       }
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.sample') }))
@@ -1842,10 +1830,10 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
     }
   }
 
-  const deleteTestControl = async (index: number) => {
+  const deleteTestControl = async (target: number | TestControlItem) => {
     const toast = useToastNotification()
     if (!selectedAssignmentLetter.value) return
-    const item = testControls.value[index]
+    const { index, item } = resolveDeleteTarget(testControls.value, target)
     if (!item || !await useGlobalModalStore().confirmDelete({ description: 'Are you sure you want to delete this test control?' })) return
     loading.value = true
     try {
@@ -1853,14 +1841,14 @@ export const useAuditFieldworkStore = defineStore('audit-fieldwork', () => {
       await $fetch(`${baseUrl}/fieldwork/test-controls/${item.id}`, {
         method: 'DELETE'
       })
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.testControls) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.testControls) {
         fieldworkData.value[selectedAssignmentLetter.value]!.testControls.splice(index, 1)
       }
       await fetchTestControls(selectedAssignmentLetter.value)
       toast.showSuccess(t('toasts.fieldwork.deleted', { item: t('toasts.fieldwork.items.testControl') }))
     } catch (error) {
       console.error('API delete error, applying local delete:', error)
-      if (fieldworkData.value[selectedAssignmentLetter.value]?.testControls) {
+      if (index >= 0 && fieldworkData.value[selectedAssignmentLetter.value]?.testControls) {
         fieldworkData.value[selectedAssignmentLetter.value]!.testControls.splice(index, 1)
       }
       toast.showError(t('toasts.fieldwork.deleteFailed', { item: t('toasts.fieldwork.items.testControl') }))

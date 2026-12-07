@@ -28,6 +28,7 @@ export const useDepartmentApi = () => {
     // ofetch drops undefined values, so unset params are simply omitted.
     const response = await $fetch<any>(`${getBaseUrl()}/departments`, {
       method: 'GET',
+      cache: 'no-store',
       query: {
         page: params?.page || undefined,
         page_size: params?.page_size || undefined,

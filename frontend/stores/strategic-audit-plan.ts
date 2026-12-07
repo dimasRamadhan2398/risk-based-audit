@@ -8,6 +8,7 @@ import { useI18n } from '~/composables/useI18n';
 import { getFiscalYears } from '~/composables/useFiscalYear';
 import { buildStrategicPlanPayload, defaultStrategicPlanGoalId, firstInvalidKpiValue, strategicPlanErrorField, strategicPlanFormFromPlan } from '~/utils/strategicPlanPayload';
 import { useVisionMissionGoalsStore } from '~/stores/vision-mission-goals';
+import { fetchAllCrudPages } from '~/utils/clientPagination';
 
 export const useStrategicPlanStore = defineStore('strategic-audit-plan', () => {
 
@@ -137,25 +138,12 @@ export const useStrategicPlanStore = defineStore('strategic-audit-plan', () => {
         errorMsg.value = '';
         try {
             const baseUrl = getAuditServiceBaseUrl();
-            const response: any = await $fetch(`${baseUrl}/strategic-plans`, {
-                method: 'GET',
+            strategicObjectives.value = await fetchAllCrudPages<StrategicAuditPlan>(`${baseUrl}/strategic-plans`, {
                 cache: 'no-store',
                 params: {
-                    page: 1,
-                    page_size: 100,
                     order: 'code ASC'
                 }
             });
-            let items: StrategicAuditPlan[] = [];
-            if (response && response.data && Array.isArray(response.data.items)) {
-                items = response.data.items;
-            } else if (response && Array.isArray(response.items)) {
-                items = response.items;
-            } else if (Array.isArray(response)) {
-                items = response;
-            }
-
-            strategicObjectives.value = items;
         } catch (error: any) {
             console.error('Failed to fetch strategic plans:', error);
             errorMsg.value = extractErrorMessage(error, 'Failed to load strategic plans.');

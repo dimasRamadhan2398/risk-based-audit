@@ -143,7 +143,10 @@ describe('Digital Working Paper (KKA) store holds no mock data', () => {
     const wp = useWorkingPaperStore()
     await wp.fetchAllData()
     expect(wp.errorMsg).toBe('')
-    expect(vi.mocked($fetch)).toHaveBeenCalledWith(`${API_BASE}/working-papers/causes`, { method: 'GET' })
+    expect(vi.mocked($fetch)).toHaveBeenCalledWith(
+      `${API_BASE}/working-papers/causes`,
+      expect.objectContaining({ method: 'GET' })
+    )
     filtered(wp).forEach(list => expect(list).toEqual([]))
   })
 

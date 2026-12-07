@@ -10,6 +10,7 @@
       <UTable
         :data="paginatedData"
         :columns="(normalizedColumns as any)"
+        :get-row-id="resolveRowId"
         :loading="loading"
         :ui="mergedUi"
         :class="[
@@ -110,9 +111,9 @@
       class="flex flex-col sm:flex-row items-center justify-center sm:justify-end gap-4 px-2 sm:px-3 py-2.5 overflow-x-auto max-w-full"
     >
       <!-- UPagination Control -->
-     <UPagination
+      <UPagination
         v-if="totalItems > 0"
-        v-model:page="currentPage"
+        :page="currentPage"
         :items-per-page="perPage"
         :total="totalItems"
         :show-controls="showControls"
@@ -122,6 +123,7 @@
         color="neutral"
         variant="outline"
         class="max-w-full overflow-x-auto"
+        @update:page="handlePageChange"
       />
     </div>
   </div>
@@ -129,7 +131,6 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, useSlots } from 'vue'
-import { getPaginationRowModel } from '@tanstack/vue-table'
 
 import type { TableColumn } from '@nuxt/ui'
 
@@ -290,14 +291,17 @@ const getFooterSlotName = (col: TableColumnItem) => {
   return null
 }
 
-const currentPage = ref(props.page || 1)
-const perPage = ref(props.itemsPerPage || 10)
+const currentPage = ref(Math.max(1, props.page || 1))
+const perPage = ref(Math.max(1, props.itemsPerPage || 10))
 
 watch(
   () => props.page,
   (newPage) => {
-    if (newPage !== undefined && newPage !== currentPage.value) {
-      currentPage.value = newPage
+    if (newPage !== undefined) {
+      const normalized = Math.max(1, Math.trunc(newPage) || 1)
+      if (normalized !== currentPage.value) {
+        currentPage.value = normalized
+      }
     }
   }
 )
@@ -305,22 +309,14 @@ watch(
 watch(
   () => props.itemsPerPage,
   (newSize) => {
-    if (newSize !== undefined && newSize !== perPage.value) {
-      perPage.value = newSize
+    if (newSize !== undefined) {
+      const normalized = Math.max(1, Math.trunc(newSize) || 10)
+      if (normalized !== perPage.value) {
+        perPage.value = normalized
+      }
     }
   }
 )
-
-watch(currentPage, (newVal) => {
-  emit('update:page', newVal)
-})
-
-watch(perPage, (newVal) => {
-  if (currentPage.value !== 1) {
-    currentPage.value = 1
-  }
-  emit('update:itemsPerPage', newVal)
-})
 
 const totalItems = computed(() => {
   if (props.serverSide && props.total !== undefined) {
@@ -329,12 +325,46 @@ const totalItems = computed(() => {
   return props.data?.length || 0
 })
 
+const totalPages = computed(() => {
+  const size = Math.max(1, perPage.value || 10)
+  return Math.max(1, Math.ceil(totalItems.value / size))
+})
+
+const handlePageChange = (newPage: number) => {
+  const target = Math.max(1, Math.trunc(newPage) || 1)
+  const clamped = props.serverSide ? target : Math.min(target, totalPages.value)
+  if (clamped !== currentPage.value) {
+    currentPage.value = clamped
+    emit('update:page', clamped)
+  }
+}
+
+// Keep client-side pagination inside 1..totalPages whenever filters/deletes shrink props.data
+watch(
+  [totalPages, () => props.serverSide],
+  ([maxPage, isServer]) => {
+    if (!isServer && currentPage.value > maxPage) {
+      currentPage.value = maxPage
+      emit('update:page', maxPage)
+    }
+  }
+)
+
 const paginatedData = computed(() => {
   if (!props.data) return []
-  if (props.serverSide) return props.data
-  const start = (currentPage.value - 1) * perPage.value
+  if (props.serverSide) return [...props.data]
+  const safePage = Math.min(Math.max(1, currentPage.value), totalPages.value)
+  const start = (safePage - 1) * perPage.value
   return props.data.slice(start, start + perPage.value)
 })
+
+// Page-aware row ID ensures TanStack Table / Vue never reuse stale DOM nodes or stateful
+// cell components (e.g. ReadMoreText expanded state) across pagination boundaries.
+const resolveRowId = (row: any, index: number) => {
+  const entityId = row?.id ?? row?._id ?? row?.uuid
+  const suffix = entityId !== undefined && entityId !== null && entityId !== '' ? `-${String(entityId)}` : ''
+  return `p${currentPage.value}-r${index}${suffix}`
+}
 
 const startItem = computed(() => {
   if (totalItems.value === 0) return 0

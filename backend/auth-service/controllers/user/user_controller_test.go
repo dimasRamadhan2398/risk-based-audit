@@ -174,3 +174,43 @@ func TestValidateAvatarDataURLRoundTrip(t *testing.T) {
 func (f *fakeRepo) WithSeatLock(fn func(repositories.UserRepositoryInterface) error) error {
 	return fn(f)
 }
+
+type pagingUserRepo struct {
+	repositories.UserRepositoryInterface
+	lastOffset   int
+	lastLimit    int
+	lastIsActive *bool
+}
+
+func (p *pagingUserRepo) FindMany(offset, limit int, _ string, _ string, isActive *bool) ([]*models.User, error) {
+	p.lastOffset = offset
+	p.lastLimit = limit
+	p.lastIsActive = isActive
+	return []*models.User{}, nil
+}
+
+func (p *pagingUserRepo) Count(_ string, _ string, isActive *bool) (int64, error) {
+	p.lastIsActive = isActive
+	return 0, nil
+}
+
+func TestListUsers_PassesIsActiveFilterAndPagination(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger.Log = zap.NewNop()
+	repo := &pagingUserRepo{}
+	ctrl := NewUserController(validations.New(), userService.NewUserService(repo, nil))
+	r := gin.New()
+	r.GET("/users", ctrl.ListUsers)
+
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users?page=3&page_size=5&is_active=false", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	if repo.lastOffset != 10 || repo.lastLimit != 5 {
+		t.Fatalf("offset=%d limit=%d, want offset=10 limit=5", repo.lastOffset, repo.lastLimit)
+	}
+	if repo.lastIsActive == nil || *repo.lastIsActive != false {
+		t.Fatalf("is_active = %v, want false", repo.lastIsActive)
+	}
+}

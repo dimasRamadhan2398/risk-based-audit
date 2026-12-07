@@ -169,8 +169,15 @@ export const useEmployeeStore = defineStore('employee', () => {
         search: search.value || undefined
       })
 
-      employees.value = response.employees || []
-      pagination.value = response.pagination || pagination.value
+      const rows = response.employees || []
+      const nextPagination = response.pagination || pagination.value
+      if (rows.length === 0 && nextPagination.total > 0 && nextPagination.total_pages > 0 && pagination.value.page > nextPagination.total_pages) {
+        pagination.value.page = nextPagination.total_pages
+        await fetchEmployees(nextPagination.total_pages)
+        return
+      }
+      employees.value = rows
+      pagination.value = nextPagination
     } catch (error: any) {
       console.error('Failed to fetch employees:', error)
       errorMsg.value = getUserErrorMessage(error, t, { fallbackKey: 'masterData.errors.fetchEmployees' })

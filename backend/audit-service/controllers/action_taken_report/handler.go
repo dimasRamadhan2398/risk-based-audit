@@ -367,8 +367,11 @@ func (ctl *Controller) List(c *gin.Context) {
 	if page < 1 {
 		page = 1
 	}
-	if pageSize < 1 || pageSize > 100 {
+	if pageSize < 1 {
 		pageSize = 20
+	}
+	if pageSize > 100 {
+		pageSize = 100
 	}
 
 	q := ctl.DB.Model(&models.ActionTakenReport{})
@@ -445,7 +448,7 @@ func (ctl *Controller) List(c *gin.Context) {
 	}
 
 	var total int64
-	if err := q.Count(&total).Error; err != nil {
+	if err := q.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		response.InternalServerError(c, "Failed to fetch action taken reports")
 		return
 	}

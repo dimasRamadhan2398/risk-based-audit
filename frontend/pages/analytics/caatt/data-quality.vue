@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { Bar } from 'vue-chartjs'
 import {
   Chart as ChartJS,
@@ -120,6 +120,16 @@ const dqChartOptions = computed(() => ({
 
 const mobilePage = ref(1)
 const mobilePageSize = ref(10)
+
+watch(
+  () => dqState.value?.records?.length || 0,
+  (total) => {
+    const maxPage = Math.max(1, Math.ceil(total / mobilePageSize.value))
+    if (mobilePage.value > maxPage) {
+      mobilePage.value = maxPage
+    }
+  }
+)
 
 const paginatedRecords = computed<any[]>(() => {
   const start = (mobilePage.value - 1) * mobilePageSize.value
@@ -409,10 +419,14 @@ const paginatedRecords = computed<any[]>(() => {
               <!-- Mobile Pagination -->
               <div v-if="(dqState.records?.length || 0) > mobilePageSize" class="mt-4 flex justify-center">
                 <UPagination
-                  v-model="mobilePage"
-                  :page-count="mobilePageSize"
+                  v-model:page="mobilePage"
+                  :items-per-page="mobilePageSize"
                   :total="dqState.records?.length || 0"
                   size="md"
+                  active-color="primary"
+                  color="neutral"
+                  variant="outline"
+                  class="max-w-full overflow-x-auto"
                 />
               </div>
             </div>

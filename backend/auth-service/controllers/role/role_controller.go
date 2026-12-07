@@ -158,6 +158,15 @@ func (ctrl *RoleController) GetAllRoles(c *gin.Context) {
 func (ctrl *RoleController) GetRoles(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	pageSize, _ := strconv.Atoi(c.DefaultQuery("page_size", "10"))
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 10
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
 	search := c.Query("search")
 	offset := (page - 1) * pageSize
 

@@ -108,7 +108,7 @@ func (s *AnalyticsService) SyncEntityPredictionProfile(req interface{}) (interfa
 	}
 	var res interface{}
 	_ = json.Unmarshal(raw, &res)
-	s.cache.Invalidate(cacheKeyPrefix + "batch:risk-score")
+	s.cache.Invalidate("risk-score")
 	return res, nil
 }
 

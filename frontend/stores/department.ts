@@ -77,8 +77,15 @@ export const useDepartmentStore = defineStore('department', () => {
         search: search.value || undefined
       })
 
-      departments.value = response.departments || []
-      pagination.value = response.pagination || pagination.value
+      const rows = response.departments || []
+      const nextPagination = response.pagination || pagination.value
+      if (rows.length === 0 && nextPagination.total > 0 && nextPagination.total_pages > 0 && pagination.value.page > nextPagination.total_pages) {
+        pagination.value.page = nextPagination.total_pages
+        await fetchDepartments()
+        return
+      }
+      departments.value = rows
+      pagination.value = nextPagination
     } catch (error: any) {
       console.error('Failed to fetch departments:', error)
       errorMsg.value = getUserErrorMessage(error, t, { fallbackKey: 'masterData.errors.fetchDepartments' })

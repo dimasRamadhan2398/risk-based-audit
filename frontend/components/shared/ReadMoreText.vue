@@ -28,7 +28,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 
 const props = withDefaults(
@@ -54,6 +54,10 @@ const props = withDefaults(
 
 const { t } = useI18n()
 const isExpanded = ref(false)
+
+watch(() => props.text, () => {
+  isExpanded.value = false
+})
 
 const toggleExpand = () => {
   isExpanded.value = !isExpanded.value

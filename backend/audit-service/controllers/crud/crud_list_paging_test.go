@@ -142,3 +142,40 @@ func TestListPagingCoversEveryRowOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestListClampsOversizedPageSizeAndSupportsAliases(t *testing.T) {
+	db := newPagingDB(t)
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.GET("/items", List(db, "Item", func() interface{} { return &[]pagingModel{} }))
+
+	for _, tc := range []struct {
+		name     string
+		query    string
+		wantSize int
+		wantRows int
+	}{
+		{"clamps >100 to 100", "?page=1&page_size=500", 100, 40},
+		{"accepts limit alias", "?page=2&limit=15", 15, 15},
+		{"accepts per_page alias", "?page=3&per_page=15", 15, 10},
+		{"defaults invalid page_size to 20", "?page=1&page_size=0", 20, 20},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/items"+tc.query, nil))
+			if w.Code != http.StatusOK {
+				t.Fatalf("got %d: %s", w.Code, w.Body.String())
+			}
+			var resp pagingResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Data.Pagination.PageSize != tc.wantSize {
+				t.Errorf("page_size = %d, want %d", resp.Data.Pagination.PageSize, tc.wantSize)
+			}
+			if len(resp.Data.Items) != tc.wantRows {
+				t.Errorf("items len = %d, want %d", len(resp.Data.Items), tc.wantRows)
+			}
+		})
+	}
+}

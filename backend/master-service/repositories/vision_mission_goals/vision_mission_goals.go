@@ -4,6 +4,7 @@ import (
 	"master-service/models"
 	apperrors "master-service/pkg/errors"
 	"master-service/repositories"
+	"strings"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -93,14 +94,14 @@ func (r *VisionMissionGoalsRepository) FindMany(offset, limit int, search string
 		Preload("Goals")
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
 		query = query.Where(
-			"period LIKE ? OR vision LIKE ? OR mission LIKE ?",
+			"LOWER(period) LIKE ? OR LOWER(vision) LIKE ? OR LOWER(mission) LIKE ?",
 			searchPattern, searchPattern, searchPattern,
 		)
 	}
 
-	if err := query.Offset(offset).Limit(limit).Order("created_at DESC").Find(&vmgs).Error; err != nil {
+	if err := query.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&vmgs).Error; err != nil {
 		return nil, err
 	}
 	return vmgs, nil
@@ -112,9 +113,9 @@ func (r *VisionMissionGoalsRepository) Count(search string) (int64, error) {
 	query := r.GetDB().Model(&models.VisionMissionGoals{})
 
 	if search != "" {
-		searchPattern := "%" + search + "%"
+		searchPattern := "%" + strings.ToLower(strings.TrimSpace(search)) + "%"
 		query = query.Where(
-			"period LIKE ? OR vision LIKE ? OR mission LIKE ?",
+			"LOWER(period) LIKE ? OR LOWER(vision) LIKE ? OR LOWER(mission) LIKE ?",
 			searchPattern, searchPattern, searchPattern,
 		)
 	}

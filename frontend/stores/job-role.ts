@@ -1,5 +1,6 @@
 // Job Role Store - Pinia State Management
 // GET /job-roles is not paginated by the backend, so search and paging run client-side.
+import { watch } from 'vue'
 import type { TableColumn } from '@nuxt/ui'
 import type {
   JobRole,
@@ -66,8 +67,17 @@ export const useJobRoleStore = defineStore('job-role', () => {
   })
 
   const paged = computed(() => {
-    const start = (page.value - 1) * pageSize.value
+    const maxPage = Math.max(1, Math.ceil(filtered.value.length / pageSize.value))
+    const safePage = Math.min(Math.max(1, page.value), maxPage)
+    const start = (safePage - 1) * pageSize.value
     return filtered.value.slice(start, start + pageSize.value)
+  })
+
+  watch([() => filtered.value.length, pageSize], ([total, size]) => {
+    const maxPage = Math.max(1, Math.ceil(total / size))
+    if (page.value > maxPage) {
+      page.value = maxPage
+    }
   })
 
   // ============= Actions =============

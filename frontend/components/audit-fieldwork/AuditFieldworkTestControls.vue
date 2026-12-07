@@ -84,7 +84,7 @@
               color="error" 
               variant="ghost" 
               size="sm" 
-              @click="store.deleteTestControl(row.index)" />
+              @click="store.deleteTestControl(row.original)" />
           </UTooltip>
         </div>
       </template>

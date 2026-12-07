@@ -94,7 +94,10 @@ func (c *OrgLevelController) ChangeLog(ctx *gin.Context) {
 	if p, err := strconv.Atoi(ctx.Query("page")); err == nil && p > 0 {
 		page = p
 	}
-	if ps, err := strconv.Atoi(ctx.Query("page_size")); err == nil && ps > 0 && ps <= 100 {
+	if ps, err := strconv.Atoi(ctx.Query("page_size")); err == nil && ps > 0 {
+		if ps > 100 {
+			ps = 100
+		}
 		pageSize = ps
 	}
 	rows, total, err := c.svc.ChangeLog(ctx.Request.Context(), (page-1)*pageSize, pageSize)

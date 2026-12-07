@@ -21,6 +21,7 @@ import { RiskLevel, RiskTaxonomy } from '../types/risk'
 import { extractErrorMessage } from '~/utils/error'
 import { resolveAuditPurposeText } from '~/utils/workingPaperAuditPurpose'
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl'
+import { fetchAllCrudPages } from '~/utils/clientPagination'
 import { toTestResult, toTestResultBoolean } from '~/utils/sampleTestResult'
 import type { StepperItem } from '@nuxt/ui'
 import { useI18n } from '~/composables/useI18n'
@@ -509,20 +510,11 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
       }
       const baseUrl = getAuditServiceBaseUrl()
 
-      const resF01: any = await $fetch(`${baseUrl}/working-papers/headers`, { method: 'GET' })
-      dataF01.value = extractItems(resF01)
-
-      const resF02: any = await $fetch(`${baseUrl}/working-papers/risks`, { method: 'GET' })
-      dataF02.value = extractItems(resF02)
-
-      const resF03: any = await $fetch(`${baseUrl}/working-papers/samples`, { method: 'GET' })
-      dataF03.value = extractItems(resF03)
-
-      const resF04: any = await $fetch(`${baseUrl}/working-papers/causes`, { method: 'GET' })
-      dataF04.value = extractItems(resF04)
-
-      const resF05: any = await $fetch(`${baseUrl}/working-papers/plans`, { method: 'GET' })
-      dataF05.value = extractItems(resF05)
+      dataF01.value = await fetchAllCrudPages(`${baseUrl}/working-papers/headers`, { cache: 'no-store' })
+      dataF02.value = await fetchAllCrudPages(`${baseUrl}/working-papers/risks`, { cache: 'no-store' })
+      dataF03.value = await fetchAllCrudPages(`${baseUrl}/working-papers/samples`, { cache: 'no-store' })
+      dataF04.value = await fetchAllCrudPages(`${baseUrl}/working-papers/causes`, { cache: 'no-store' })
+      dataF05.value = await fetchAllCrudPages(`${baseUrl}/working-papers/plans`, { cache: 'no-store' })
       fetchEmployees().catch(() => { })
     } catch (error) {
       console.error('Failed to fetch working papers:', error)

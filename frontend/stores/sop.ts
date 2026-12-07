@@ -101,19 +101,24 @@ export const useSopStore = defineStore('sop', () => {
         `${baseUrl}/audit-sops?page=${pagination.value.page}&page_size=${pagination.value.page_size}`,
         {
           method: 'GET',
+          cache: 'no-store',
           headers: {
             Authorization: `Bearer ${authStore.token}`
           }
         }
       )
       if (response && response.data && Array.isArray(response.data.items)) {
-        sops.value = response.data.items
-        if (response.data.pagination) {
-          pagination.value = {
-            ...pagination.value,
-            ...response.data.pagination
-          }
+        const items = response.data.items
+        const nextPagination = response.data.pagination
+          ? { ...pagination.value, ...response.data.pagination }
+          : pagination.value
+        if (items.length === 0 && nextPagination.total > 0 && nextPagination.total_pages > 0 && pagination.value.page > nextPagination.total_pages) {
+          pagination.value.page = nextPagination.total_pages
+          await fetchSops(nextPagination.total_pages)
+          return
         }
+        sops.value = items
+        pagination.value = nextPagination
       } else {
         sops.value = [...defaultSops]
       }

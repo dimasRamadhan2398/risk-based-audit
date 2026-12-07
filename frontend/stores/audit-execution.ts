@@ -3,6 +3,7 @@ import { AuditCategory, AuditStatus, type AuditExecution } from '~/types/audit'
 import { extractErrorMessage } from '~/utils/error'
 import { getDisplayProgress, progressToStageStatus } from '~/utils/executionSources'
 import { getAuditServiceBaseUrl } from '~/composables/useApiUrl'
+import { fetchAllCrudPages } from '~/utils/clientPagination'
 
 /**
  * Canonical stage status for an execution. A recognised status string wins;
@@ -90,17 +91,9 @@ export const useAuditExecutionStore = defineStore('audit-execution', {
 
       try {
         const baseUrl = getAuditServiceBaseUrl()
-        const response: any = await $fetch(`${baseUrl}/audit-executions`, {
-          method: 'GET'
+        const items = await fetchAllCrudPages<AuditExecution>(`${baseUrl}/audit-executions`, {
+          cache: 'no-store'
         })
-        let items: AuditExecution[] = []
-        if (response && response.data && Array.isArray(response.data.items)) {
-          items = response.data.items
-        } else if (response && Array.isArray(response.items)) {
-          items = response.items
-        } else if (Array.isArray(response)) {
-          items = response
-        }
 
         // Read-only: progress is derived on the server. Here it is only coerced, reconciled with the
         // LHA state (waiting approval is never 100), and the stage follows that progress.
