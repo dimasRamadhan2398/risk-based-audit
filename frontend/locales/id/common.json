@@ -1437,7 +1437,7 @@
       "removeFile": "Hapus File",
       "submitButton": "Impor Dokumen",
       "tableTitle": "Daftar Rencana Audit Strategis Terimpor",
-      "documentsCount": "{count} Dokumen",
+      "documentsCount": "{count} entri",
       "emptyTitle": "Belum ada dokumen terimpor",
       "emptyDesc": "Impor dokumen Rencana Audit Strategis untuk menambahkannya ke arsip Anda.",
       "columns": {

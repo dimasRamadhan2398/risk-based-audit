@@ -77,9 +77,8 @@
       </div>
     </div>
 
-    <!-- Desktop View (>= md): Full Table Entities in UCard -->
+    <!-- Desktop View (>= md): Full Table Entities -->
     <div class="hidden md:block">
-      <UCard class="overflow-hidden border border-gray-200 dark:border-gray-800" :ui="{ root: 'bg-transparent!', body: 'p-0 bg-transparent!' }">
         <TableEntities
           :data="filteredObjectives"
           :columns="columns"
@@ -89,7 +88,9 @@
             label: t('strategicPlan.vmg.emptyTitle') || 'Tidak ada sasaran strategis',
             description: t('strategicPlan.vmg.emptySubtitle') || 'Belum ada data sasaran strategis yang ditemukan.'
           }"
-          :ui="{ root: 'overflow-visible' }"
+          :ui="{ root: 'overflow-visible', td: 'text-sm text-[var(--text-main)] bg-transparent' }"
+          bare
+          :row-class="rowEdgeClass"
           class="w-full"
         >
           <!-- Strategic Objective Cell with Text Wrapping -->
@@ -106,14 +107,17 @@
 
           <!-- KPI Name Cell with Text Wrapping -->
           <template #kpi-cell="{ row }">
-            <div class="whitespace-normal break-words font-medium text-gray-900 dark:text-white py-1">
+            <div
+              class="whitespace-normal break-words font-medium text-gray-900 dark:text-white py-1"
+              :title="kpiTooltip(row.original)"
+            >
               {{ row.original.kpi || '-' }}
             </div>
           </template>
 
           <!-- Category -->
           <template #category-cell="{ row }">
-            <UBadge color="neutral" variant="subtle" size="xs" class="font-medium">
+            <UBadge color="neutral" variant="subtle" size="sm" class="font-medium">
               {{ categoryLabel(row.original.category) }}
             </UBadge>
           </template>
@@ -130,30 +134,32 @@
 
           <!-- Target -->
           <template #target-cell="{ row }">
-            <span class="whitespace-nowrap tabular-nums text-sm font-medium text-slate-700 dark:text-slate-300">{{ formatUnitValue(row.original.target, row.original.unit, locale) }}</span>
+            <span class="whitespace-nowrap tabular-nums text-sm font-medium text-slate-700 dark:text-slate-300">{{ fmtValue(row.original.target, row.original.unit) }}</span>
           </template>
 
           <!-- Actual -->
           <template #actual-cell="{ row }">
-            <span class="whitespace-nowrap tabular-nums text-sm font-bold text-slate-900 dark:text-white">{{ formatUnitValue(row.original.actual, row.original.unit, locale) }}</span>
+            <span class="whitespace-nowrap tabular-nums text-sm font-bold text-slate-900 dark:text-white">{{ fmtValue(row.original.actual, row.original.unit) }}</span>
           </template>
 
           <!-- Calculation -->
           <template #calculation-cell="{ row }">
-            <span class="whitespace-nowrap text-xs text-[var(--text-muted)]">{{ row.original.calculation || '-' }}</span>
+            <span class="inline-block whitespace-nowrap rounded-md bg-slate-800 px-2 py-0.5 text-xs font-bold text-white shadow-sm">{{ row.original.calculation || '-' }}</span>
           </template>
 
           <!-- Status with color coding -->
           <template #status-cell="{ row }">
-            <UBadge
-              :color="getStatusBadgeColor(row.original.status)"
-              variant="subtle"
-              size="xs"
-              class="font-bold tabular-nums"
-            >
-              <UIcon :name="getStatusIcon(row.original.status)" class="size-3 mr-1" />
-              {{ formatStatus(row.original.status) }}
-            </UBadge>
+            <div class="flex justify-center">
+              <UBadge
+                :color="getStatusBadgeColor(row.original.status)"
+                variant="subtle"
+                size="sm"
+                class="font-bold tabular-nums shadow-md"
+              >
+                <UIcon :name="getStatusIcon(row.original.status)" class="size-3.5 mr-1" />
+                {{ formatStatus(row.original.status) }}
+              </UBadge>
+            </div>
           </template>
 
           <!-- Action Buttons -->
@@ -199,7 +205,6 @@
             </div>
           </template>
         </TableEntities>
-      </UCard>
     </div>
 
     <!-- Mobile & Tablet View (< md): Stacked Cards List -->
@@ -232,6 +237,7 @@
           v-for="item in filteredObjectives"
           :key="item.id"
           class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-[var(--bg-surface)] hover:border-primary-500/40 dark:hover:border-primary-500/40 transition-all shadow-xs space-y-3"
+          :class="cardEdgeClass(item)"
         >
           <!-- Card Header: Code/Period Badge & Status Badge -->
           <div class="flex items-center justify-between gap-2">
@@ -244,8 +250,8 @@
                 {{ item.selectedPeriod || item.periodType }}
               </span>
             </div>
-            <UBadge :color="getStatusBadgeColor(item.status)" variant="subtle" size="xs" class="font-bold">
-              <UIcon :name="getStatusIcon(item.status)" class="size-3 mr-1" />
+            <UBadge :color="getStatusBadgeColor(item.status)" variant="subtle" size="sm" class="font-bold shadow-md">
+              <UIcon :name="getStatusIcon(item.status)" class="size-3.5 mr-1" />
               {{ formatStatus(item.status) }}
             </UBadge>
           </div>
@@ -265,23 +271,23 @@
             <div>
               <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-400 block">{{ t('strategicPlan.columns.target') }}</span>
               <span class="font-bold text-slate-800 dark:text-slate-200 tabular-nums text-sm">
-                {{ formatUnitValue(item.target, item.unit, locale) }}
+                {{ fmtValue(item.target, item.unit) }}
               </span>
-              <span class="text-[10px] text-slate-400 ml-1">({{ unitLabel(item.unit) }})</span>
+              <span v-if="showUnitSuffix(item.unit)" class="text-[10px] text-slate-400 ml-1">({{ unitLabel(item.unit) }})</span>
             </div>
             <div>
               <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400 dark:text-slate-400 block">{{ t('strategicPlan.columns.actual') }}</span>
               <span class="font-bold text-slate-900 dark:text-white tabular-nums text-sm">
-                {{ formatUnitValue(item.actual, item.unit, locale) }}
+                {{ fmtValue(item.actual, item.unit) }}
               </span>
-              <span class="text-[10px] text-slate-400 ml-1">({{ unitLabel(item.unit) }})</span>
+              <span v-if="showUnitSuffix(item.unit)" class="text-[10px] text-slate-400 ml-1">({{ unitLabel(item.unit) }})</span>
             </div>
           </div>
 
           <!-- Metadata: Category, Calculation, and Actions -->
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 dark:border-gray-800/80 text-xs text-[var(--text-muted)]">
             <div class="flex items-center gap-1.5">
-              <UBadge color="neutral" variant="subtle" size="xs" class="font-medium">
+              <UBadge color="neutral" variant="subtle" size="sm" class="font-medium">
                 <UIcon name="i-lucide-tag" class="size-3 mr-1" />
                 {{ categoryLabel(item.category) }}
               </UBadge>
@@ -352,15 +358,15 @@ watch(selectedPeriodType, (newType) => {
 })
 
 const columns = computed(() => [
-  { key: 'strategicObjective', accessorKey: 'strategicObjective', label: t('strategicPlan.columns.objective'), header: t('strategicPlan.columns.objective'), class: 'w-[130px] min-w-[130px] max-w-[130px] sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px] whitespace-normal break-words font-medium sticky left-0', thClass: 'z-20 !bg-[var(--bg-surface)]', tdClass: 'z-10 bg-[var(--bg-main)]' },
-  { key: 'kpi', accessorKey: 'kpi', label: t('strategicPlan.columns.kpi'), header: t('strategicPlan.columns.kpi'), class: 'w-[130px] min-w-[130px] max-w-[130px] sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px] whitespace-normal break-words font-medium sticky left-[130px] sm:left-[220px] border-r border-[var(--border-main)] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)]', thClass: 'z-20 !bg-[var(--bg-surface)]', tdClass: 'z-10 bg-[var(--bg-main)]' },
-  { key: 'category', accessorKey: 'category', label: t('strategicPlan.columns.category'), header: t('strategicPlan.columns.category'), class: 'w-28 whitespace-nowrap' },
+  { key: 'strategicObjective', accessorKey: 'strategicObjective', label: t('strategicPlan.columns.objective'), header: t('strategicPlan.columns.objective'), class: 'w-[130px] min-w-[130px] max-w-[130px] sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px] whitespace-normal break-words font-medium sticky left-0 text-left', thClass: 'z-20 !bg-[var(--bg-surface)]', tdClass: 'z-10 bg-[var(--bg-main)]' },
+  { key: 'kpi', accessorKey: 'kpi', label: t('strategicPlan.columns.kpi'), header: t('strategicPlan.columns.kpi'), class: 'w-[130px] min-w-[130px] max-w-[130px] sm:w-[220px] sm:min-w-[220px] sm:max-w-[220px] whitespace-normal break-words font-medium sticky left-[130px] sm:left-[220px] border-r border-[var(--border-main)] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.15)] text-left', thClass: 'z-20 !bg-[var(--bg-surface)]', tdClass: 'z-10 bg-[var(--bg-main)]' },
+  { key: 'category', accessorKey: 'category', label: t('strategicPlan.columns.category'), header: t('strategicPlan.columns.category'), class: 'w-28 whitespace-nowrap text-center' },
   { key: 'unit', accessorKey: 'unit', label: t('strategicPlan.columns.unit'), header: t('strategicPlan.columns.unit'), class: 'w-20 text-center whitespace-nowrap' },
-  { key: 'selectedPeriod', accessorKey: 'selectedPeriod', label: t('strategicPlan.columns.period'), header: t('strategicPlan.columns.period'), class: 'w-28 whitespace-nowrap' },
-  { key: 'target', accessorKey: 'target', label: t('strategicPlan.columns.target'), header: t('strategicPlan.columns.target'), class: 'w-24 whitespace-nowrap' },
-  { key: 'actual', accessorKey: 'actual', label: t('strategicPlan.columns.actual'), header: t('strategicPlan.columns.actual'), class: 'w-24 whitespace-nowrap' },
-  { key: 'calculation', accessorKey: 'calculation', label: t('strategicPlan.columns.calculation'), header: t('strategicPlan.columns.calculation'), class: 'w-28 whitespace-nowrap' },
-  { key: 'status', accessorKey: 'status', label: t('strategicPlan.columns.status'), header: t('strategicPlan.columns.status'), class: 'w-28 whitespace-nowrap' },
+  { key: 'selectedPeriod', accessorKey: 'selectedPeriod', label: t('strategicPlan.columns.period'), header: t('strategicPlan.columns.period'), class: 'w-28 whitespace-nowrap text-center' },
+  { key: 'target', accessorKey: 'target', label: t('strategicPlan.columns.target'), header: t('strategicPlan.columns.target'), class: 'w-24 whitespace-nowrap text-center' },
+  { key: 'actual', accessorKey: 'actual', label: t('strategicPlan.columns.actual'), header: t('strategicPlan.columns.actual'), class: 'w-24 whitespace-nowrap text-center' },
+  { key: 'calculation', accessorKey: 'calculation', label: t('strategicPlan.columns.calculation'), header: t('strategicPlan.columns.calculation'), class: 'w-28 whitespace-nowrap text-center' },
+  { key: 'status', accessorKey: 'status', label: t('strategicPlan.columns.status'), header: t('strategicPlan.columns.status'), class: 'w-28 whitespace-nowrap text-center' },
   { key: 'actions', accessorKey: 'actions', label: t('strategicPlan.columns.actions'), header: t('strategicPlan.columns.actions'), class: 'w-24 whitespace-nowrap text-center' }
 ])
 
@@ -397,6 +403,12 @@ const resetFilters = () => {
   selectedQuartal.value = 'ALL'
 }
 
+// Score (predikat) and Quantity (jumlah) units, including legacy free-text spellings from imported data,
+// are shown without a unit: no suffix after the value and no unit text in the card labels.
+const NO_UNIT_SUFFIX = ['score', 'amount', 'predikat/score', 'jumlah']
+const showUnitSuffix = (unit?: string) => !NO_UNIT_SUFFIX.includes((unit || '').trim().toLowerCase())
+const fmtValue = (value: unknown, unit?: string) => formatUnitValue(value, showUnitSuffix(unit) ? unit : undefined, locale.value)
+
 const unitLabel = (unit?: string) => {
   if (!unit) return '-'
   return unit === 'Amount' ? t('strategicPlan.form.units.quantity') : unit
@@ -411,6 +423,26 @@ const formatStatus = (status: string) => {
     return t(`strategicPlan.status.${lower}`)
   }
   return status
+}
+
+// HIG (higher is good) = green edge, HIB (higher is bad) = amber edge
+const rowEdgeClass = (item?: Partial<StrategicAuditPlan>) => {
+  if (item?.hibHig === 'HIG') return '[&>td:first-child]:shadow-[inset_4px_0_0_0_#10b981]'
+  if (item?.hibHig === 'HIB') return '[&>td:first-child]:shadow-[inset_4px_0_0_0_#f59e0b]'
+  return ''
+}
+
+const cardEdgeClass = (item?: Partial<StrategicAuditPlan>) => {
+  if (item?.hibHig === 'HIG') return 'border-l-4 border-l-emerald-500'
+  if (item?.hibHig === 'HIB') return 'border-l-4 border-l-amber-500'
+  return ''
+}
+
+const kpiTooltip = (item: Partial<StrategicAuditPlan>) => {
+  const kpi = item.kpi || '-'
+  if (item.hibHig === 'HIG') return `${kpi} · ${t('strategicPlan.form.higLabel')}`
+  if (item.hibHig === 'HIB') return `${kpi} · ${t('strategicPlan.form.hibLabel')}`
+  return kpi
 }
 
 const getStatusBadgeColor = (status?: string) => {
