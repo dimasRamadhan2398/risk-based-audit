@@ -72,18 +72,11 @@ export default defineNuxtConfig({
     "/audit-result-report/executive-summary-compilation": { redirect: "/executive-summary-compilation" },
     "/audit-result-report/executive-summary-compilation/upload": { redirect: "/executive-summary-compilation/upload" },
     "/executive-summary-compilation-upload": { redirect: "/executive-summary-compilation/upload" },
-    "/api/v1/**": {
-      proxy: process.env.API_BASE_URL_SERVER || defaultProxyTarget
-    },
-    "/api/analytics/**": {
-      proxy: process.env.ANALYTICS_API_BASE_URL_SERVER || defaultAnalyticsProxyTarget
-    },
-    "/api/python-ai/**": {
-      proxy: process.env.PYTHON_AI_BASE_URL_SERVER || defaultPythonAiProxyTarget
-    },
-    "/uploads/**": {
-      proxy: process.env.UPLOADS_BASE_URL_SERVER || defaultUploadsProxyTarget
-    }
+    // /api/v1, /api/analytics, /api/python-ai and /uploads are proxied by
+    // server/middleware/api-proxy.ts, which reads its upstreams at runtime.
+    // Do not add `proxy` route rules here: their targets are frozen at build time,
+    // and the one .output shared by every tenant stack would then send all tenants
+    // to the build machine's gateway.
   },
   alias: {
     "@": fileURLToPath(new URL("./", import.meta.url)),
@@ -134,6 +127,17 @@ export default defineNuxtConfig({
   runtimeConfig: {
     // Private keys (only available server-side)
     apiSecret: "",
+
+    // Fallback upstreams for server/middleware/api-proxy.ts, fixed at build time.
+    // At runtime API_BASE_URL_SERVER, ANALYTICS_API_BASE_URL_SERVER,
+    // PYTHON_AI_BASE_URL_SERVER and UPLOADS_BASE_URL_SERVER take precedence, so a
+    // tenant container reaches its own Kong with the same prebuilt .output.
+    apiProxyDefaults: {
+      api: process.env.API_BASE_URL_SERVER || defaultProxyTarget,
+      analytics: process.env.ANALYTICS_API_BASE_URL_SERVER || defaultAnalyticsProxyTarget,
+      pythonAi: process.env.PYTHON_AI_BASE_URL_SERVER || defaultPythonAiProxyTarget,
+      uploads: process.env.UPLOADS_BASE_URL_SERVER || defaultUploadsProxyTarget,
+    },
 
     // Public keys (exposed to client)
     public: {

@@ -8,8 +8,8 @@ const getDynamicApiUrl = (fallbackConfigKey: string, fallbackPath: string) => {
   if (isRemoteUrl(configured)) {
     return configured;
   }
-  // Otherwise stay same-origin: the Nuxt routeRules proxy forwards to the local stack
-  // or to the *_BASE_URL_SERVER targets in .env.
+  // Otherwise stay same-origin: server/middleware/api-proxy.ts forwards to the
+  // *_BASE_URL_SERVER targets read from the environment at runtime.
   return fallbackPath;
 };
 
