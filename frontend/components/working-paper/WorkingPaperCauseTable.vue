@@ -126,7 +126,7 @@
                   variant="soft"
                   icon="i-lucide-clipboard-check"
                   :label="t('aoiApproval.inbox.review')"
-                  to="/aoi-approvals"
+                  @click="aoiApprovalStore.reviewing = row.original"
                 />
               </div>
             </template>
@@ -177,6 +177,7 @@
 import { onMounted } from 'vue'
 import { useRbac } from '~/composables/useRbac'
 import { useWorkingPaperStore } from '~/stores/working-paper'
+import { useAoiApprovalStore } from '~/stores/aoi-approval'
 import { useI18n } from '~/composables/useI18n'
 import { useToastNotification } from '~/components/shared/ToastNotification.vue'
 import type { AoiEvidence } from '~/types/audit'
@@ -186,6 +187,7 @@ import { extractErrorMessage, parseBlobErrorBody } from '~/utils/error'
 const { t } = useI18n()
 const { canWrite, canAccessFiles } = useRbac()
 const store = useWorkingPaperStore()
+const aoiApprovalStore = useAoiApprovalStore()
 const toast = useToastNotification()
 
 const downloadEvidence = async (causeId: string | undefined, evidence: AoiEvidence) => {

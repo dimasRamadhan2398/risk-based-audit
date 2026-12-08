@@ -5573,7 +5573,6 @@
     }
   },
   "navigation": {
-    "aoiApprovals": "AOI Approvals",
     "dashboard": "Dashboard",
     "auditCharter": "Audit Charter",
     "riskProfileUniverse": "Risk Profile & Audit Universe",
@@ -7826,6 +7825,7 @@
     "inbox": {
       "title": "AOI Approvals",
       "subtitle": "Areas of improvement waiting for your decision.",
+      "pendingBanner": "AOIs waiting for your approval: {count}",
       "refresh": "Refresh",
       "review": "Review",
       "empty": "Nothing is waiting for your approval.",

@@ -24,6 +24,15 @@
       />
     </div>
 
+    <UAlert
+      v-if="aoiApprovalStore.items.length && activeStep !== 3"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-stamp"
+      :title="t('aoiApproval.inbox.pendingBanner', { count: aoiApprovalStore.items.length })"
+      :actions="[{ label: t('aoiApproval.inbox.review'), color: 'warning', variant: 'solid', size: 'xs', onClick: () => { activeStep = 3 } }]"
+    />
+
     <UStepper v-model="activeStep" :items="stepItems" :linear="false" class="w-full" :ui="{ header: 'flex overflow-x-auto pb-2 min-w-0 sm:overflow-visible' }">
       
       <template #f01>
@@ -89,6 +98,8 @@
       </template>
 
       <template #f04>
+        <AoiApprovalInbox />
+
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pt-6">
           <div>
             <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white">{{ t('workingPaper.index.sections.causeTitle') }}</h1>
@@ -117,6 +128,8 @@ import { useRoute } from 'vue-router'
 import { onMounted, computed, ref, watch } from 'vue'
 import type { StepperItem } from '@nuxt/ui'
 import { useI18n } from '~/composables/useI18n'
+import AoiApprovalInbox from '~/components/working-paper/AoiApprovalInbox.vue';
+import { useAoiApprovalStore } from '~/stores/aoi-approval'
 import WorkingPaperCauseForm from '~/components/working-paper/WorkingPaperCauseForm.vue';
 import WorkingPaperCauseTable from '~/components/working-paper/WorkingPaperCauseTable.vue';
 import WorkingPaperHeaderForm from '~/components/working-paper/WorkingPaperHeaderForm.vue';
@@ -136,6 +149,7 @@ const { canWrite } = useRbac()
 
 // Panggil Store
 const store = useWorkingPaperStore()
+const aoiApprovalStore = useAoiApprovalStore()
 const fieldworkStore = useAuditFieldworkStore()
 const route = useRoute()
 
@@ -196,6 +210,7 @@ watch(() => store.showModalF03, (isOpen) => {
 
 onMounted(() => {
   store.fetchAllData()
+  aoiApprovalStore.fetchPending()
   const assignmentLetterStore = useAssignmentLetterStore()
   assignmentLetterStore.fetchAssignmentLetters().catch(() => {})
   const locationStore = useLocationStore()

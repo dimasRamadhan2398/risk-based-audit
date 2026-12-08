@@ -5516,7 +5516,6 @@
     }
   },
   "navigation": {
-    "aoiApprovals": "Persetujuan AOI",
     "dashboard": "Dashboard",
     "company": "Perusahaan",
     "auditCharter": "Audit Charter",
@@ -7768,6 +7767,7 @@
     "inbox": {
       "title": "Persetujuan AOI",
       "subtitle": "Area of improvement yang menunggu keputusan Anda.",
+      "pendingBanner": "AOI menunggu persetujuan Anda: {count}",
       "refresh": "Muat ulang",
       "review": "Tinjau",
       "empty": "Tidak ada yang menunggu persetujuan Anda.",

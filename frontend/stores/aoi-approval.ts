@@ -15,6 +15,8 @@ export const useAoiApprovalStore = defineStore('aoi-approval', () => {
   const loading = ref(false)
   const errorMsg = ref('')
   const deciding = ref(false)
+  /** The AOI open in the review modal. */
+  const reviewing = ref<WorkingPaperCause | null>(null)
 
   const fetchPending = async () => {
     loading.value = true
@@ -52,5 +54,5 @@ export const useAoiApprovalStore = defineStore('aoi-approval', () => {
     }
   }
 
-  return { items, loading, errorMsg, deciding, fetchPending, decide }
+  return { items, loading, errorMsg, deciding, reviewing, fetchPending, decide }
 })

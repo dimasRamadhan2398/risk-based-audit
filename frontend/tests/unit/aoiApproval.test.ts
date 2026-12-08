@@ -73,10 +73,11 @@ describe('AOI approval rules', () => {
     expect(matchEmployeeCode('Pak Anton', options)).toBe('')
   })
 
-  it('does not block the inbox for VIEWER and lists it in navigation', () => {
-    expect(isViewerBlockedPath('/aoi-approvals')).toBe(false)
-    expect(read('layouts/default.vue')).toContain('to: \'/aoi-approvals\'')
-    expect(read('pages/aoi-approvals/index.vue')).toContain('definePageMeta({ middleware: \'auth\' })')
+  it('keeps the inbox inside the working paper, open to VIEWER, with no menu of its own', () => {
+    expect(isViewerBlockedPath('/working-paper')).toBe(false)
+    expect(read('layouts/default.vue')).not.toContain('/aoi-approvals')
+    expect(read('pages/working-paper/index.vue')).toContain('<AoiApprovalInbox />')
+    expect(read('pages/aoi-approvals/index.vue')).toContain('redirect: \'/working-paper?step=f04\'')
   })
 
   it('offers no free-typed PIC or Final Approver', () => {
@@ -89,7 +90,7 @@ describe('AOI approval rules', () => {
     const en = JSON.parse(read('locales/en/common.json'))
     const id = JSON.parse(read('locales/id/common.json'))
     expect(keys(id.aoiApproval)).toEqual(keys(en.aoiApproval))
-    expect(en.navigation.aoiApprovals && id.navigation.aoiApprovals).toBeTruthy()
+    expect(en.aoiApproval.inbox.pendingBanner && id.aoiApproval.inbox.pendingBanner).toBeTruthy()
   })
 })
 
