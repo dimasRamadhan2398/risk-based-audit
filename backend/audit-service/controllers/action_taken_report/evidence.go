@@ -130,9 +130,50 @@ func (ctl *Controller) UploadEvidence(c *gin.Context) {
 		return
 	}
 
-	maxBytes := ctl.MaxEvidenceBytes
+	evidenceID := uuid.New()
+	file, ok := ReceiveEvidence(c, ctl.EvidenceDir, ctl.MaxEvidenceBytes, evidenceID, "ATR evidence")
+	if !ok {
+		return
+	}
+
+	ev := models.ActionTakenReportEvidence{
+		ID:                  evidenceID,
+		ActionTakenReportID: r.ID,
+		FileName:            file.Name,
+		StoredName:          file.StoredName,
+		ContentType:         file.ContentType,
+		FileSize:            file.Size,
+		UploadedBy:          a.DisplayName(),
+		UploadedByUserID:    a.UserID,
+		UploadedAt:          ctl.now(),
+	}
+	if err := ctl.DB.Create(&ev).Error; err != nil {
+		_ = os.Remove(file.Path)
+		response.InternalServerError(c, "Failed to save the evidence record")
+		return
+	}
+	ctl.respondOne(c, a, r.ID, "Evidence uploaded")
+}
+
+// ReceivedEvidence is an uploaded file that passed every check and was stored
+type ReceivedEvidence struct {
+	Name        string // cleaned client name, for display
+	StoredName  string
+	Path        string
+	ContentType string
+	Size        int64
+}
+
+// ReceiveEvidence applies the evidence upload rules (size, types, content,
+// malware scan) to the multipart field "file" and stores it in dir as
+// "<id>-<safe name>". On failure the error response has been written. label
+// names the upload in the scanner log. Shared with AOI evidence.
+func ReceiveEvidence(c *gin.Context, dir string, maxBytes int64, id uuid.UUID, label string) (*ReceivedEvidence, bool) {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxEvidenceBytes
+	}
+	tooLarge := func() {
+		response.Error(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", fmt.Sprintf("File exceeds the maximum size of %d MB", maxBytes>>20), "")
 	}
 	// Room for the multipart envelope on top of the file itself
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxBytes+1<<20)
@@ -140,92 +181,75 @@ func (ctl *Controller) UploadEvidence(c *gin.Context) {
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
-			response.Error(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", fmt.Sprintf("File exceeds the maximum size of %d MB", maxBytes>>20), "")
-			return
+			tooLarge()
+			return nil, false
 		}
 		invalid(c, "A file is required (multipart field \"file\")")
-		return
+		return nil, false
 	}
 	if fh.Size > maxBytes {
-		response.Error(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", fmt.Sprintf("File exceeds the maximum size of %d MB", maxBytes>>20), "")
-		return
+		tooLarge()
+		return nil, false
 	}
 	if fh.Size == 0 {
 		invalid(c, "The file is empty")
-		return
+		return nil, false
 	}
 	name := displayFileName(fh.Filename)
 	ext := strings.ToLower(filepath.Ext(name))
 	if !AllowedEvidenceExtensions[ext] {
 		invalid(c, "File type not allowed. Allowed: pdf, doc, docx, xls, xlsx, ppt, pptx, csv, txt, png, jpg, jpeg, gif, webp, zip")
-		return
+		return nil, false
 	}
 
 	src, err := fh.Open()
 	if err != nil {
 		response.InternalServerError(c, "Failed to read the uploaded file")
-		return
+		return nil, false
 	}
 	defer src.Close()
 
-	if err := os.MkdirAll(ctl.EvidenceDir, 0o750); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		response.InternalServerError(c, "Failed to prepare evidence storage")
-		return
+		return nil, false
 	}
-	evidenceID := uuid.New()
-	stored := evidenceID.String() + "-" + storageSafeName(name)
-	path := filepath.Join(ctl.EvidenceDir, stored)
+	stored := id.String() + "-" + storageSafeName(name)
+	path := filepath.Join(dir, stored)
 	dst, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
 	if err != nil {
 		response.InternalServerError(c, "Failed to store the file")
-		return
+		return nil, false
 	}
 	written, copyErr := io.Copy(dst, io.LimitReader(src, maxBytes+1))
 	closeErr := dst.Close()
 	if copyErr != nil || closeErr != nil || written > maxBytes {
 		_ = os.Remove(path)
 		if written > maxBytes {
-			response.Error(c, http.StatusRequestEntityTooLarge, "FILE_TOO_LARGE", fmt.Sprintf("File exceeds the maximum size of %d MB", maxBytes>>20), "")
-			return
+			tooLarge()
+			return nil, false
 		}
 		response.InternalServerError(c, "Failed to store the file")
-		return
+		return nil, false
 	}
 
 	// Content must match the extension, and the file must pass the malware
 	// scan, before the evidence row (and with it the download) exists.
-	if e := checkStoredEvidence(c, path, ext, name); e != nil {
+	if e := checkStoredEvidence(c, path, ext, label+" "+name); e != nil {
 		_ = os.Remove(path)
 		upload.Respond(c, e)
-		return
+		return nil, false
 	}
 
 	contentType := fh.Header.Get("Content-Type")
 	if len(contentType) > 150 {
 		contentType = ""
 	}
-	ev := models.ActionTakenReportEvidence{
-		ID:                  evidenceID,
-		ActionTakenReportID: r.ID,
-		FileName:            name,
-		StoredName:          stored,
-		ContentType:         contentType,
-		FileSize:            written,
-		UploadedBy:          a.DisplayName(),
-		UploadedByUserID:    a.UserID,
-		UploadedAt:          ctl.now(),
-	}
-	if err := ctl.DB.Create(&ev).Error; err != nil {
-		_ = os.Remove(path)
-		response.InternalServerError(c, "Failed to save the evidence record")
-		return
-	}
-	ctl.respondOne(c, a, r.ID, "Evidence uploaded")
+	return &ReceivedEvidence{Name: name, StoredName: stored, Path: path, ContentType: contentType, Size: written}, true
 }
 
 // checkStoredEvidence checks the magic bytes of the written file against its
 // extension and streams it through the malware scanner.
-func checkStoredEvidence(c *gin.Context, path, ext, name string) *upload.Error {
+func checkStoredEvidence(c *gin.Context, path, ext, label string) *upload.Error {
 	f, err := os.Open(path)
 	if err != nil {
 		return &upload.Error{Status: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "Failed to store the file"}
@@ -239,7 +263,7 @@ func checkStoredEvidence(c *gin.Context, path, ext, name string) *upload.Error {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return &upload.Error{Status: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "Failed to store the file"}
 	}
-	return upload.ScanReader(c.Request.Context(), "ATR evidence "+name, f)
+	return upload.ScanReader(c.Request.Context(), label, f)
 }
 
 // DownloadEvidence sends an evidence file to a caller who may view the ATR.
@@ -266,7 +290,13 @@ func (ctl *Controller) DownloadEvidence(c *gin.Context) {
 		return
 	}
 
-	path, err := ResolveEvidencePath(ctl.EvidenceDir, ev.StoredName)
+	SendEvidence(c, ctl.EvidenceDir, ev.StoredName, ev.FileName)
+}
+
+// SendEvidence streams a stored evidence file as an attachment with a generic
+// content type. The caller has already authorised the request.
+func SendEvidence(c *gin.Context, dir, storedName, fileName string) {
+	path, err := ResolveEvidencePath(dir, storedName)
 	if errors.Is(err, errUnsafePath) {
 		forbidden(c, "Evidence file path is not allowed")
 		return
@@ -287,7 +317,7 @@ func (ctl *Controller) DownloadEvidence(c *gin.Context) {
 		return
 	}
 
-	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": ev.FileName})
+	disposition := mime.FormatMediaType("attachment", map[string]string{"filename": fileName})
 	if disposition == "" {
 		disposition = `attachment; filename="evidence"`
 	}

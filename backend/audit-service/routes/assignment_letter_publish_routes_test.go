@@ -39,6 +39,8 @@ func TestAssignmentLetterPublishRoles(t *testing.T) {
 		&models.WorkingPaperRisk{},
 		&models.WorkingPaperSample{},
 		&models.WorkingPaperCause{},
+		&models.WorkingPaperCauseEvidence{},
+		&models.AuditResultReportAOISnapshot{},
 		&models.WorkingPaperPlan{},
 		&models.AuditResultReport{},
 	)
@@ -155,6 +157,8 @@ func TestAssignmentLetterDeleteRoles(t *testing.T) {
 		&models.WorkingPaperRisk{},
 		&models.WorkingPaperSample{},
 		&models.WorkingPaperCause{},
+		&models.WorkingPaperCauseEvidence{},
+		&models.AuditResultReportAOISnapshot{},
 		&models.WorkingPaperPlan{},
 		&models.AuditResultReport{},
 	)

@@ -37,6 +37,8 @@ func TestAuditExecutionSyncRequiresLetterManagerRole(t *testing.T) {
 		&models.WorkingPaperRisk{},
 		&models.WorkingPaperSample{},
 		&models.WorkingPaperCause{},
+		&models.WorkingPaperCauseEvidence{},
+		&models.AuditResultReportAOISnapshot{},
 		&models.WorkingPaperPlan{},
 		&models.AuditResultReport{},
 	)

@@ -25,6 +25,7 @@ import (
 	"audit-service/pkg/middleware"
 	"audit-service/pkg/redis"
 	atrsvc "audit-service/services/action_taken_report"
+	lhasnapshot "audit-service/services/lha_snapshot"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -38,6 +39,10 @@ type RouteHandler struct {
 	authMiddleware *middleware.AuthMiddleware
 	db             *gorm.DB
 	redisClient    *redis.Client // may be nil
+
+	// Overrides for tests; nil / empty means the defaults
+	aoiAccounts    ctrlWorkingPaper.AccountLookup
+	aoiEvidenceDir string
 }
 
 // NewRouteHandler creates a new route handler
@@ -76,7 +81,15 @@ func (h *RouteHandler) RegisterRoutes() {
 	// VIEWER is read-only and file-free: writes are refused by default (no
 	// route in this service is a POST that only reads) and every download,
 	// view, evidence, media and export route answers 403.
-	apiV1.Use(middleware.DenyViewerWrites(), middleware.DenyViewerFiles())
+	// The one exception: an AOI's Final Approver may hold the VIEWER role. The
+	// approve, reject and evidence download handlers check that themselves.
+	apiV1.Use(
+		middleware.DenyViewerWrites(
+			"POST /api/v1/working-papers/causes/:id/approve",
+			"POST /api/v1/working-papers/causes/:id/reject",
+		),
+		middleware.DenyViewerFiles("GET /api/v1/working-papers/causes/:id/evidence/:evidenceId"),
+	)
 
 	// Audit Charter routes
 	auditCharters := apiV1.Group("/audit-charters")
@@ -302,14 +315,30 @@ func (h *RouteHandler) RegisterRoutes() {
 		workingPaperSamples.DELETE("/:id", ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.WorkingPaperSample{} }, ctrlAuditExecution.LetterKeysOf, crud.Delete(h.db, "WorkingPaperSample", func() interface{} { return &models.WorkingPaperSample{} })))
 	}
 
-	// 14. Working Paper Causes
+	// 14. Working Paper Causes (AOI), with Final Approver approval and evidence
+	// files, see controllers/working_paper
+	aoi := ctrlWorkingPaper.NewCauseController(h.db)
+	if h.aoiAccounts != nil {
+		aoi.Accounts = h.aoiAccounts
+	}
+	if h.aoiEvidenceDir != "" {
+		aoi.EvidenceDir = h.aoiEvidenceDir
+	}
+	causeEntity := func() interface{} { return &models.WorkingPaperCause{} }
 	workingPaperCauses := apiV1.Group("/working-papers/causes")
 	{
-		workingPaperCauses.GET("", crud.List(h.db, "WorkingPaperCause", func() interface{} { return &[]models.WorkingPaperCause{} }))
-		workingPaperCauses.GET("/:id", crud.GetByID(h.db, "WorkingPaperCause", func() interface{} { return &models.WorkingPaperCause{} }))
-		workingPaperCauses.POST("", crud.CreateWithHooks(h.db, "WorkingPaperCause", func() interface{} { return &models.WorkingPaperCause{} }, nil, ctrlAuditExecution.SyncAfterCreate(ctrlAuditExecution.LetterKeysOf)))
-		workingPaperCauses.PUT("/:id", ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.WorkingPaperCause{} }, ctrlAuditExecution.LetterKeysOf, crud.Update(h.db, "WorkingPaperCause", func() interface{} { return &models.WorkingPaperCause{} })))
-		workingPaperCauses.DELETE("/:id", ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.WorkingPaperCause{} }, ctrlAuditExecution.LetterKeysOf, crud.Delete(h.db, "WorkingPaperCause", func() interface{} { return &models.WorkingPaperCause{} })))
+		workingPaperCauses.GET("", crud.ListWithItems(h.db, "WorkingPaperCause", func() interface{} { return &[]models.WorkingPaperCause{} }, aoi.DecorateList))
+		workingPaperCauses.GET("/pending-approval", aoi.PendingApproval)
+		workingPaperCauses.GET("/:id", aoi.Get)
+		workingPaperCauses.POST("", ctrlWorkingPaper.IgnoreServerFields(), crud.CreateWithHooks(h.db, "WorkingPaperCause", causeEntity, ctrlWorkingPaper.PrepareCauseOnCreate, ctrlAuditExecution.SyncAfterCreate(ctrlAuditExecution.LetterKeysOf)))
+		workingPaperCauses.PUT("/:id", ctrlWorkingPaper.IgnoreServerFields(), ctrlAuditExecution.SyncOnWrite(h.db, causeEntity, ctrlAuditExecution.LetterKeysOf, crud.UpdateWithHooks(h.db, "WorkingPaperCause", causeEntity, ctrlWorkingPaper.PrepareCauseOnUpdate, ctrlWorkingPaper.AttachAfterWrite)))
+		workingPaperCauses.DELETE("/:id", ctrlAuditExecution.SyncOnWrite(h.db, causeEntity, ctrlAuditExecution.LetterKeysOf, aoi.Delete))
+		workingPaperCauses.POST("/:id/submit", aoi.Submit)
+		workingPaperCauses.POST("/:id/approve", aoi.Approve)
+		workingPaperCauses.POST("/:id/reject", aoi.Reject)
+		workingPaperCauses.POST("/:id/evidence", aoi.UploadEvidence)
+		workingPaperCauses.GET("/:id/evidence/:evidenceId", aoi.DownloadEvidence)
+		workingPaperCauses.DELETE("/:id/evidence/:evidenceId", aoi.DeleteEvidence)
 	}
 
 	// 15. Working Paper Plans
@@ -468,8 +497,8 @@ func (h *RouteHandler) RegisterRoutes() {
 		// Approving a report ("Final"/"Approved"/"Published") is limited to
 		// LHAApproverRoles (lhaApprovalGuard); auditors can still draft and edit
 		lhaGuard := lhaApprovalGuard(h.db)
-		auditResultReports.POST("", lhaGuard, crud.CreateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, models.ApplyLetterDepartmentOnCreate, syncReportAndExecutionsAfterCreate))
-		auditResultReports.PUT("/:id", lhaGuard, ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.UpdateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, models.ApplyLetterDepartmentOnUpdate, SyncReportATRs)))
+		auditResultReports.POST("", lhaGuard, crud.CreateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, beforeReportCreate, syncReportAndExecutionsAfterCreate))
+		auditResultReports.PUT("/:id", lhaGuard, ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.UpdateWithHooks(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} }, beforeReportUpdate, SyncReportATRs)))
 		// Only ADMIN may delete a report
 		auditResultReports.DELETE("/:id", middleware.RequireAnyRole("ADMIN"), ctrlAuditExecution.SyncOnWrite(h.db, func() interface{} { return &models.AuditResultReport{} }, ctrlAuditExecution.LetterKeysOf, crud.Delete(h.db, "AuditResultReport", func() interface{} { return &models.AuditResultReport{} })))
 	}
@@ -566,7 +595,13 @@ func (h *RouteHandler) RegisterRoutes() {
 // SyncReportATRs is the after-write hook of the audit result report create and
 // update routes (see atrsvc.AfterReportWrite): approving a report creates its
 // action taken reports in the same transaction.
-var SyncReportATRs crud.AfterHook = atrsvc.AfterReportWrite
+var SyncReportATRs crud.AfterHook = func(tx *gorm.DB, entity interface{}) error {
+	if err := atrsvc.AfterReportWrite(tx, entity); err != nil {
+		return err
+	}
+	// Approving freezes the AOIs the report's document is built from
+	return lhasnapshot.AfterReportWrite(tx, entity)
+}
 
 // syncReportAndExecutionsAfterCreate is the create hook of the LHA route: the
 // ATR sync, then the sync of the report's letter executions, in one transaction.
@@ -650,6 +685,7 @@ type AutoFindingItem struct {
 	AuditeeResponse      string                     `json:"auditeeResponse,omitempty"`
 	RootCause            []models.RootCauseItem     `json:"rootCause,omitempty"`
 	ActionPlans          []models.FindingActionPlan `json:"actionPlans,omitempty"`
+	SourceCauseID        string                     `json:"sourceCauseId,omitempty"`
 }
 
 func (h *RouteHandler) getAutoFindings(c *gin.Context) {
@@ -670,6 +706,9 @@ func (h *RouteHandler) getAutoFindings(c *gin.Context) {
 	h.db.Where("working_paper_id = ?", assignmentLetterId).Order("created_at ASC").Order("id ASC").Find(&src.Plans)
 	h.db.Where("working_paper_id = ?", assignmentLetterId).Find(&src.Risks)
 	h.db.Where("assignment_letter_id = ?", assignmentLetterId).Order("created_at ASC").Order("id ASC").Find(&src.TestControls)
+	if err := models.AttachCauseEvidences(h.db, src.Causes); err != nil {
+		logger.Warn("auto-findings: cannot read AOI evidence", logger.LogField("error", err))
+	}
 
 	var findings []AutoFindingItem
 	for _, f := range ctrlFindings.Derive(src) {
@@ -688,6 +727,7 @@ func (h *RouteHandler) getAutoFindings(c *gin.Context) {
 			AuditeeResponse:      f.AuditeeResponse,
 			RootCause:            f.RootCause,
 			ActionPlans:          f.ActionPlans,
+			SourceCauseID:        f.SourceCauseID,
 		})
 	}
 

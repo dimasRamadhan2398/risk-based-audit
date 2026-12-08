@@ -17,6 +17,7 @@ import (
 	"audit-service/pkg/riskclient"
 	atrsvc "audit-service/services/action_taken_report"
 	activityplanform "audit-service/services/activity_plan_form"
+	lhasnapshot "audit-service/services/lha_snapshot"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -71,7 +72,6 @@ func (h *RouteHandler) loadLHAData(c *gin.Context, report *models.AuditResultRep
 			{byLetter, &testControls},
 			{byPaper, &data.WPRisks},
 			{byPaper, &data.WPSamples},
-			{byPaper, &data.WPCauses},
 			{byPaper, &data.WPPlans},
 		} {
 			if err := find(q.column, q.dest); err != nil {
@@ -87,13 +87,25 @@ func (h *RouteHandler) loadLHAData(c *gin.Context, report *models.AuditResultRep
 		}
 	}
 
+	// AOIs: frozen for an approved report, else the live ones. Only approved
+	// AOIs are shown, except in reports approved before AOI approval existed.
+	causes, includeUnapproved, err := lhasnapshot.Causes(db, report)
+	if err != nil {
+		return data, err
+	}
+	for _, cause := range causes {
+		if includeUnapproved || cause.IsApproved() {
+			data.WPCauses = append(data.WPCauses, cause)
+		}
+	}
+
 	if len(docxbuilder.PresentFindings(report.Findings)) == 0 {
 		data.DerivedFindings = derivedReportFindings(ctrlFindings.LiveSources{
-			Causes: data.WPCauses, Plans: data.WPPlans, Risks: data.WPRisks, TestControls: testControls,
+			Causes: causes, Plans: data.WPPlans, Risks: data.WPRisks, TestControls: testControls,
+			IncludeUnapproved: includeUnapproved,
 		})
 	}
 
-	var err error
 	if data.PKAT, err = loadLinkedPKAT(db, report, st, altIDs); err != nil {
 		return data, err
 	}
@@ -135,7 +147,7 @@ func derivedReportFindings(src ctrlFindings.LiveSources) []models.AuditReportFin
 			Impact: f.Impact, Criteria: f.Criteria, RiskEvent: f.RiskEvent, Cause: f.Cause,
 			RiskLevel: f.RiskLevel, MitigationPlanOption: f.MitigationPlanOption,
 			Recommendations: f.Recommendations, AuditeeResponse: f.AuditeeResponse,
-			RootCause: f.RootCause, ActionPlans: f.ActionPlans,
+			RootCause: f.RootCause, ActionPlans: f.ActionPlans, SourceCauseID: f.SourceCauseID,
 		})
 	}
 	return out

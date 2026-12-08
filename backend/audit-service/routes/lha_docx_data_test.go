@@ -26,7 +26,7 @@ func TestLoadLHAData_ScopesToTheReport(t *testing.T) {
 		&models.AssignmentLetter{}, &models.FieldworkInterview{}, &models.FieldworkObservation{},
 		&models.FieldworkDocument{}, &models.FieldworkSample{}, &models.FieldworkTestControl{},
 		&models.WorkingPaperHeader{}, &models.WorkingPaperRisk{}, &models.WorkingPaperSample{},
-		&models.WorkingPaperCause{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
+		&models.WorkingPaperCause{}, &models.WorkingPaperCauseEvidence{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
 		&models.AuditExecution{}, &models.AuditActivity{}, &models.AuditAnnual{},
 		&models.ActionTakenReport{}, &models.ActionTakenReportEvidence{},
 	)
@@ -42,7 +42,7 @@ func TestLoadLHAData_ScopesToTheReport(t *testing.T) {
 	create(&models.FieldworkInterview{ID: uuid.New(), AssignmentLetterID: letter.ID.String(), Interviewee: "B"})
 	create(&models.FieldworkInterview{ID: uuid.New(), AssignmentLetterID: "ST-999/SKAI/2026", Interviewee: "other"})
 	create(&models.WorkingPaperRisk{ID: uuid.New(), WorkingPaperID: letter.LetterNumber, Risk: "Kas"})
-	create(&models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: letter.ID.String(), Condition: "Kondisi"})
+	create(&models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: letter.ID.String(), Condition: "Kondisi"})
 	create(&models.ImportedWorkingPaper{ID: uuid.New(), Title: "unscoped", FileName: "x", FilePath: "x"})
 
 	annual := &models.AuditAnnual{ID: uuid.New(), Year: 2026, Code: "PKAT-2026-001"}
@@ -128,7 +128,7 @@ func TestDownloadLHA_LetterLookupFailureIs500(t *testing.T) {
 		&models.AuditResultReport{}, &models.FieldworkInterview{}, &models.FieldworkObservation{},
 		&models.FieldworkDocument{}, &models.FieldworkSample{}, &models.FieldworkTestControl{},
 		&models.WorkingPaperHeader{}, &models.WorkingPaperRisk{}, &models.WorkingPaperSample{},
-		&models.WorkingPaperCause{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
+		&models.WorkingPaperCause{}, &models.WorkingPaperCauseEvidence{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
 		&models.AuditExecution{}, &models.ActionTakenReport{}, &models.ActionTakenReportEvidence{},
 	}
 	download := func(extra ...interface{}) int {
@@ -157,10 +157,10 @@ func TestLoadLHAData_BlankFindingsStillDerive(t *testing.T) {
 		&models.AssignmentLetter{}, &models.FieldworkInterview{}, &models.FieldworkObservation{},
 		&models.FieldworkDocument{}, &models.FieldworkSample{}, &models.FieldworkTestControl{},
 		&models.WorkingPaperHeader{}, &models.WorkingPaperRisk{}, &models.WorkingPaperSample{},
-		&models.WorkingPaperCause{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
+		&models.WorkingPaperCause{}, &models.WorkingPaperCauseEvidence{}, &models.WorkingPaperPlan{}, &models.ImportedWorkingPaper{},
 		&models.AuditExecution{}, &models.ActionTakenReport{}, &models.ActionTakenReportEvidence{},
 	)
-	require.NoError(t, db.Create(&models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: "ST-1", Condition: "Kondisi"}).Error)
+	require.NoError(t, db.Create(&models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: "ST-1", Condition: "Kondisi"}).Error)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
 
