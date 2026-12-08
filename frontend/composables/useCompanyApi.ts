@@ -142,6 +142,45 @@ export const useCompanyApi = () => {
   }
 
   /**
+   * Set the company logo. `logo` is a data URL (PNG or JPEG).
+   * PUT /api/v1/companies/:id/logo
+   */
+  const setCompanyLogo = async (id: string, logo: string): Promise<void> => {
+    await $fetch(`${getBaseUrl()}/companies/${id}/logo`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: { logo }
+    })
+  }
+
+  /**
+   * Remove the company logo. DELETE /api/v1/companies/:id/logo
+   */
+  const deleteCompanyLogo = async (id: string): Promise<void> => {
+    await $fetch(`${getBaseUrl()}/companies/${id}/logo`, {
+      method: 'DELETE',
+      headers: getAuthHeaders()
+    })
+  }
+
+  /**
+   * Fetch the stored logo image. Returns null when the company has none.
+   * GET /api/v1/companies/:id/logo (sent with the bearer token, so not a plain <img src>)
+   */
+  const fetchCompanyLogo = async (id: string): Promise<Blob | null> => {
+    try {
+      return await $fetch<Blob>(`${getBaseUrl()}/companies/${id}/logo`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        responseType: 'blob'
+      })
+    } catch (error: any) {
+      if (error?.statusCode === 404 || error?.response?.status === 404) return null
+      throw error
+    }
+  }
+
+  /**
    * Get all companies (no pagination - for dropdowns)
    * GET /api/v1/companies
    */
@@ -159,6 +198,9 @@ export const useCompanyApi = () => {
   return {
     getCompanies,
     getCompanyById,
+    setCompanyLogo,
+    deleteCompanyLogo,
+    fetchCompanyLogo,
     createCompany,
     updateCompany,
     deleteCompany,

@@ -8,6 +8,8 @@ import {
   applyProvisioningEvent,
   buildCreateJobBody,
   buildOnboardCommand,
+  COMPANY_LOGO_MAX_BYTES,
+  companyLogoFileError,
   classifyProvisioningError,
   createJobWatcher,
   createSseParser,
@@ -428,5 +430,49 @@ describe('shellQuote / buildOnboardCommand', () => {
       .toBe(`./scripts/onboard-tenant.sh '--local' '--admin-email' 'x@y.z' '--empty-data' '--skip-email' '--region-preset' 'mixed' '--' 'acme' 'Acme'`)
     expect(buildOnboardCommand({ ...base, regionPreset: 'domestic' })).toContain(`'--region-preset' 'domestic' '--'`)
     expect(buildOnboardCommand({ ...base, regionPreset: 'international' })).toContain(`'--region-preset' 'international' '--'`)
+  })
+})
+
+describe('tenant company', () => {
+  const base: ProvisionFormInput = {
+    clientName: 'Acme', slug: 'acme', mode: 'local', baseDomain: '', autoPorts: true,
+    fePort: null, apiPort: null, adminName: '', adminEmail: 'x@y.z', withDemoData: false, provisionEmail: false, dryRun: false
+  }
+
+  it('sends the name and type together, defaulting to holding', () => {
+    expect(buildCreateJobBody({ ...base, companyName: '  PT Acme  ' }))
+      .toMatchObject({ company_name: 'PT Acme', company_type: 'holding' })
+    expect(buildOnboardCommand({ ...base, companyName: 'PT Acme', companyType: 'branch' }))
+      .toContain(`'--company-name' 'PT Acme' '--company-type' 'branch' '--' 'acme' 'Acme'`)
+  })
+
+  it('sends neither without a name', () => {
+    const body = buildCreateJobBody({ ...base, companyName: '  ', companyType: 'branch' })
+    expect(body).not.toHaveProperty('company_name')
+    expect(body).not.toHaveProperty('company_type')
+    expect(buildOnboardCommand(base)).not.toContain('--company')
+  })
+})
+
+describe('company logo', () => {
+  const base: ProvisionFormInput = {
+    clientName: 'Acme', slug: 'acme', mode: 'local', baseDomain: '', autoPorts: true,
+    fePort: null, apiPort: null, adminName: '', adminEmail: 'x@y.z', withDemoData: false, provisionEmail: false, dryRun: false
+  }
+  const logo = 'data:image/png;base64,iVBORw0KGgo='
+
+  it('sends the logo only together with a company name', () => {
+    expect(buildCreateJobBody({ ...base, companyName: 'PT Acme', companyLogo: logo }))
+      .toMatchObject({ company_name: 'PT Acme', company_logo: logo })
+    expect(buildCreateJobBody({ ...base, companyName: '  ', companyLogo: logo })).not.toHaveProperty('company_logo')
+    expect(buildCreateJobBody({ ...base, companyName: 'PT Acme', companyLogo: null })).not.toHaveProperty('company_logo')
+  })
+
+  it('accepts PNG and JPEG up to 512 KB only', () => {
+    expect(companyLogoFileError({ type: 'image/png', size: 1000 })).toBeNull()
+    expect(companyLogoFileError({ type: 'image/jpeg', size: COMPANY_LOGO_MAX_BYTES })).toBeNull()
+    expect(companyLogoFileError({ type: 'image/svg+xml', size: 1000 })).toBe('type')
+    expect(companyLogoFileError({ type: 'image/gif', size: 1000 })).toBe('type')
+    expect(companyLogoFileError({ type: 'image/png', size: COMPANY_LOGO_MAX_BYTES + 1 })).toBe('size')
   })
 })

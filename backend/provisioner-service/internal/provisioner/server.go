@@ -87,7 +87,8 @@ func writeError(w http.ResponseWriter, status int, code, msg string, data any) {
 
 func (s *Server) createJob(w http.ResponseWriter, r *http.Request) {
 	var req CreateRequest
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64*1024))
+	// 1 MiB: a company logo (at most 512 KB) travels base64-encoded in the body
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024*1024))
 	if err := dec.Decode(&req); err != nil {
 		writeError(w, http.StatusBadRequest, "BAD_REQUEST", "invalid JSON body", nil)
 		return

@@ -45,6 +45,52 @@
                 {{ t('masterData.company.details') }}
               </h4>
 
+              <!-- Logo (optional): centered on the cover page of generated LHA reports -->
+              <div class="flex items-center gap-4 rounded-xl border border-[var(--border-main)] p-3">
+                <div class="w-16 h-16 rounded-lg border border-dashed border-gray-300 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-900 flex items-center justify-center overflow-hidden shrink-0">
+                  <img
+                    v-if="store.logoDisplayUrl"
+                    :src="store.logoDisplayUrl"
+                    alt=""
+                    class="max-w-full max-h-full object-contain"
+                  >
+                  <UIcon
+                    v-else
+                    name="i-lucide-image"
+                    class="w-6 h-6 text-gray-400"
+                  />
+                </div>
+                <div class="flex-1 min-w-0 space-y-1.5">
+                  <p class="text-sm font-semibold text-[var(--text-main)]">{{ t('masterData.company.logo') }}</p>
+                  <p class="text-xs text-gray-500">{{ t('masterData.company.logoHint') }}</p>
+                  <p
+                    v-if="store.logoError"
+                    class="text-xs text-red-600 dark:text-red-400"
+                  >
+                    {{ store.logoError === 'type' ? t('masterData.company.logoErrorType') : t('masterData.company.logoErrorSize') }}
+                  </p>
+                  <div class="flex items-center gap-3">
+                    <label class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 dark:border-neutral-700 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors">
+                      {{ t('masterData.company.logoChoose') }}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        class="sr-only"
+                        @change="onLogoPicked"
+                      >
+                    </label>
+                    <button
+                      v-if="store.logoDisplayUrl"
+                      type="button"
+                      class="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline"
+                      @click="store.removeLogo()"
+                    >
+                      {{ t('masterData.company.logoRemove') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <UFormField :label="t('masterData.company.code')" size="lg">
                   <UInput
@@ -209,6 +255,13 @@ const companyTypeOptions = computed(() => [
 ])
 
 const noneOption = computed(() => ({ label: t('masterData.company.none'), value: '__none__' }))
+
+const onLogoPicked = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // allow picking the same file again
+  if (file) await store.pickLogo(file)
+}
 
 const onParentCompanyChange = (val: any) => {
   if (!val || val === '__none__') {

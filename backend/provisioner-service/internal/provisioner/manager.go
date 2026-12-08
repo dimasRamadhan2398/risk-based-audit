@@ -197,11 +197,24 @@ func (m *Manager) Create(req CreateRequest) (Job, error) {
 		AdminName: req.AdminName, AdminEmail: req.AdminEmail,
 		WithDemoData: req.WithDemoData, ProvisionEmail: *req.ProvisionEmail, DryRun: req.DryRun,
 		AllowNoTLS: req.AllowNoTLS, HealthTimeout: req.HealthTimeout, RegionPreset: req.RegionPreset,
+		CompanyName: req.CompanyName, CompanyType: req.CompanyType,
 		CreatedBy: req.CreatedBy, CreatedAt: m.now(), Steps: initialSteps(),
 	}
 	j.RetryOf = taken.Retryable[req.Slug]
 	if j.Mode == "local" {
 		j.Domain = ""
+	}
+	var logo []byte
+	if req.CompanyLogo != "" {
+		data, err := decodeCompanyLogo(req.CompanyLogo)
+		if err != nil {
+			return Job{}, &ValidationError{Fields: map[string]string{"company_logo": err.Error()}}
+		}
+		logo = data
+		j.HasCompanyLogo = true
+		if err := m.store.SaveCompanyLogo(j.ID, logo); err != nil {
+			return Job{}, fmt.Errorf("persist company logo: %w", err)
+		}
 	}
 	e := &entry{job: j, eventsLoaded: true, changed: make(chan struct{})}
 	if err := m.store.SaveJob(&e.job); err != nil {
@@ -317,6 +330,9 @@ func (m *Manager) runJob(ctx context.Context, id string) {
 	}
 	e.job.Status = JobRunning
 	e.job.StartedAt = ptr(m.now())
+	if e.job.HasCompanyLogo {
+		e.job.CompanyLogoPath = m.store.LogoPath(id)
+	}
 	m.saveLocked(e)
 	m.emitLocked(e, EventStatus, StatusData{Status: JobRunning})
 	args := ScriptArgs(&e.job)

@@ -2,6 +2,8 @@ package provisioner
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net"
@@ -31,6 +33,46 @@ type CreateRequest struct {
 	HealthTimeout  *int   `json:"health_timeout_seconds"` // 30-900; omitted means the script default (120)
 	RegionPreset   string `json:"region_preset"`          // none (default) | domestic | international | mixed
 	CreatedBy      string `json:"created_by"`             // set by auth-service from the JWT
+	// The tenant's own company. Omitted name means no company is created.
+	CompanyName string `json:"company_name"`
+	CompanyType string `json:"company_type"` // holding (default) | subsidiary | branch
+	// Optional logo of the company: a data URL, "data:image/png;base64,..." or image/jpeg,
+	// at most CompanyLogoMaxBytes decoded. Needs company_name.
+	CompanyLogo string `json:"company_logo"`
+}
+
+// CompanyLogoMaxBytes mirrors master-service's companylogo.MaxBytes.
+const CompanyLogoMaxBytes = 512 << 10
+
+var pngSignature = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
+
+// decodeCompanyLogo returns the raw bytes of a PNG or JPEG data URL. The image
+// type is judged from the bytes, not the declared header.
+func decodeCompanyLogo(s string) ([]byte, error) {
+	const prefix = "data:"
+	if !strings.HasPrefix(s, prefix) {
+		return nil, errors.New("must be a PNG or JPEG data URL")
+	}
+	header, payload, ok := strings.Cut(s[len(prefix):], ",")
+	if !ok || (header != "image/png;base64" && header != "image/jpeg;base64" && header != "image/jpg;base64") {
+		return nil, errors.New("must be a PNG or JPEG data URL")
+	}
+	if len(payload) > CompanyLogoMaxBytes*4/3+4 {
+		return nil, fmt.Errorf("must be at most %d KB", CompanyLogoMaxBytes>>10)
+	}
+	data, err := base64.StdEncoding.DecodeString(payload)
+	if err != nil {
+		return nil, errors.New("must be valid base64")
+	}
+	if len(data) > CompanyLogoMaxBytes {
+		return nil, fmt.Errorf("must be at most %d KB", CompanyLogoMaxBytes>>10)
+	}
+	isPNG := bytes.HasPrefix(data, pngSignature)
+	isJPEG := len(data) > 3 && data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff
+	if !isPNG && !isJPEG {
+		return nil, errors.New("must be a PNG or JPEG image")
+	}
+	return data, nil
 }
 
 // Region presets (docs/region-master-plan.md, section 5). The script runs
@@ -46,6 +88,23 @@ const (
 func ValidRegionPreset(p string) bool {
 	switch p {
 	case RegionPresetNone, RegionPresetDomestic, RegionPresetInternational, RegionPresetMixed:
+		return true
+	}
+	return false
+}
+
+// Company types of the tenant's own company; the script runs
+// `./master seed-company` when a name is given.
+const (
+	CompanyTypeHolding    = "holding"
+	CompanyTypeSubsidiary = "subsidiary"
+	CompanyTypeBranch     = "branch"
+)
+
+// ValidCompanyType reports whether t is one of the contract's company types.
+func ValidCompanyType(t string) bool {
+	switch t {
+	case CompanyTypeHolding, CompanyTypeSubsidiary, CompanyTypeBranch:
 		return true
 	}
 	return false
@@ -201,6 +260,12 @@ func (r *CreateRequest) Normalize() {
 	if r.RegionPreset == "" {
 		r.RegionPreset = RegionPresetNone
 	}
+	r.CompanyName = strings.TrimSpace(r.CompanyName)
+	r.CompanyType = strings.TrimSpace(r.CompanyType)
+	r.CompanyLogo = strings.TrimSpace(r.CompanyLogo)
+	if r.CompanyName != "" && r.CompanyType == "" {
+		r.CompanyType = CompanyTypeHolding
+	}
 	if r.ProvisionEmail == nil {
 		r.ProvisionEmail = ptr(true)
 	}
@@ -256,6 +321,25 @@ func ValidateFormat(r *CreateRequest) *ValidationError {
 	}
 	if !ValidRegionPreset(r.RegionPreset) {
 		f["region_preset"] = "must be 'none', 'domestic', 'international' or 'mixed'"
+	}
+	if r.CompanyName != "" {
+		if n := utf8.RuneCountInString(r.CompanyName); n < 2 || n > 150 {
+			f["company_name"] = "must be 2-150 characters"
+		} else if msg := textOK(r.CompanyName); msg != "" {
+			f["company_name"] = msg
+		}
+		if !ValidCompanyType(r.CompanyType) {
+			f["company_type"] = "must be 'holding', 'subsidiary' or 'branch'"
+		}
+	} else if r.CompanyType != "" {
+		f["company_name"] = "is required when company_type is given"
+	}
+	if r.CompanyLogo != "" {
+		if r.CompanyName == "" {
+			f["company_logo"] = "requires company_name"
+		} else if _, err := decodeCompanyLogo(r.CompanyLogo); err != nil {
+			f["company_logo"] = err.Error()
+		}
 	}
 	if !validEmail(r.AdminEmail) {
 		f["admin_email"] = "must be a valid email address"
@@ -336,6 +420,13 @@ func ScriptArgs(j *Job) []string {
 	// before region_preset existed) means none, and the script's default is none.
 	if j.RegionPreset != RegionPresetNone && ValidRegionPreset(j.RegionPreset) {
 		args = append(args, "--region-preset", j.RegionPreset)
+	}
+	// Jobs stored before company_name existed have none.
+	if j.CompanyName != "" {
+		args = append(args, "--company-name", j.CompanyName, "--company-type", j.CompanyType)
+		if j.CompanyLogoPath != "" {
+			args = append(args, "--company-logo", j.CompanyLogoPath)
+		}
 	}
 	if j.AllowNoTLS && j.Mode != "local" {
 		args = append(args, "--allow-no-tls")

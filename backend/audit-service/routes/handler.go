@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -772,6 +773,10 @@ func (h *RouteHandler) downloadAuditResultReportDocx(c *gin.Context) {
 		st.CompanyName = resolvedComp
 	}
 
+	// The company logo for the cover page. Best effort: without it the LHA is
+	// still generated, with no image on the cover.
+	data.CompanyLogo = h.loadCompanyLogo(c, report.CompanyID, st.CompanyID)
+
 	docxBytes, err := docxbuilder.GenerateAuditReportDocx(data)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to generate Docx file", "details": err.Error()})
@@ -787,4 +792,32 @@ func (h *RouteHandler) downloadAuditResultReportDocx(c *gin.Context) {
 
 	c.Header("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
 	c.Data(http.StatusOK, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", docxBytes)
+}
+
+// loadCompanyLogo fetches the logo of the report's company (else the assignment
+// letter's company) from master-service with the caller's token. It returns nil
+// when there is none or master-service cannot be read: the LHA is still produced.
+func (h *RouteHandler) loadCompanyLogo(c *gin.Context, repCompanyID, stCompanyID *uuid.UUID) *docxbuilder.CompanyLogo {
+	client := masterclient.GetClient()
+	auth := c.GetHeader("Authorization")
+	for _, id := range []*uuid.UUID{repCompanyID, stCompanyID} {
+		if id == nil || *id == uuid.Nil {
+			continue
+		}
+		data, contentType, err := client.GetCompanyLogo(c.Request.Context(), auth, id.String())
+		if errors.Is(err, masterclient.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			logger.Warn("company logo not loaded for LHA cover", logger.LogField("company_id", id.String()), logger.LogField("error", err))
+			return nil
+		}
+		mime := strings.TrimSpace(strings.Split(contentType, ";")[0])
+		if mime != "image/png" && mime != "image/jpeg" {
+			logger.Warn("company logo has an unsupported type, LHA cover has no logo", logger.LogField("company_id", id.String()), logger.LogField("content_type", contentType))
+			return nil
+		}
+		return &docxbuilder.CompanyLogo{Data: data, Mime: mime}
+	}
+	return nil
 }

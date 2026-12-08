@@ -67,7 +67,14 @@ type Job struct {
 	AllowNoTLS     bool       `json:"allow_no_tls"`
 	HealthTimeout  *int       `json:"health_timeout_seconds"` // null: script default (120 s)
 	RegionPreset   string     `json:"region_preset"`          // none | domestic | international | mixed
-	CreatedBy      string     `json:"created_by"`
+	CompanyName    string     `json:"company_name,omitempty"`
+	CompanyType    string     `json:"company_type,omitempty"`
+	// HasCompanyLogo is true when the job stored a logo file (store.LogoPath).
+	HasCompanyLogo bool `json:"has_company_logo"`
+	// CompanyLogoPath is the host path of that file, set just before the script runs.
+	// Never serialised: the bytes stay on disk, not in job.json or API responses.
+	CompanyLogoPath string `json:"-"`
+	CreatedBy       string `json:"created_by"`
 	RetryOf        string     `json:"retry_of,omitempty"` // failed job this one retries
 	CreatedAt      time.Time  `json:"created_at"`
 	StartedAt      *time.Time `json:"started_at"`

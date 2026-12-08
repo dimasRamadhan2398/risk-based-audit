@@ -6,6 +6,12 @@ import (
 	"audit-service/models"
 )
 
+// CompanyLogo is the image of the audited company, as stored in master-service.
+type CompanyLogo struct {
+	Data []byte // PNG or JPEG bytes
+	Mime string // image/png or image/jpeg
+}
+
 // LHAData is everything the LHA document is rendered from. The caller scopes
 // every slice to the one report and its assignment letter.
 type LHAData struct {
@@ -35,6 +41,10 @@ type LHAData struct {
 	ATRs []models.ActionTakenReport
 	// ATRRestricted is set when the caller only sees ATRs they are PIC of.
 	ATRRestricted bool
+
+	// CompanyLogo is drawn centered on the cover page. Nil when the company has none
+	// or master-service could not be reached.
+	CompanyLogo *CompanyLogo
 
 	// RiskScores holds Corporate Risk Profile scores by RiskKey(risk name).
 	RiskScores map[string]RiskScore

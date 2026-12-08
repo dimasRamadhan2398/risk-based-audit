@@ -9,6 +9,7 @@ import type {
   CompanyType
 } from '~/types/master'
 import { getUserErrorMessage } from '~/utils/error'
+import { companyLogoFileError } from '~/utils/provisioning'
 import { useI18n } from '~/composables/useI18n'
 import { useAppToast } from '~/composables/useAppToast'
 
@@ -32,6 +33,14 @@ export const useCompanyStore = defineStore('company', () => {
     total_pages: 0
   })
   const search = ref('')
+
+  // Company logo (optional). Saved after the company itself, see applyLogoChange.
+  const logoDataUrl = ref<string | null>(null)       // new logo picked in the form
+  const logoRemoved = ref(false)                     // delete the stored logo on save
+  const hasStoredLogo = ref(false)                   // the company has a logo in master-service
+  const logoPreviewUrl = ref<string | null>(null)    // object URL of the stored logo
+  const logoError = ref<'type' | 'size' | null>(null)
+  const logoDisplayUrl = computed(() => logoDataUrl.value || logoPreviewUrl.value)
 
   // Form State
   const form = reactive<CompanyFormState>({
@@ -136,7 +145,8 @@ export const useCompanyStore = defineStore('company', () => {
         established_at: form.established_at || undefined
       }
 
-      await api.createCompany(payload)
+      const created = await api.createCompany(payload)
+      await applyLogoChange(created.id)
       await fetchCompanies()
       try {
         useMasterOptionsStore().fetchAll(true)
@@ -178,6 +188,7 @@ export const useCompanyStore = defineStore('company', () => {
       }
 
       await api.updateCompany(id, payload)
+      await applyLogoChange(id)
       await fetchCompanies()
       try {
         useMasterOptionsStore().fetchAll(true)
@@ -229,6 +240,7 @@ export const useCompanyStore = defineStore('company', () => {
     isEditing.value = false
     editingId.value = null
     resetForm()
+    resetLogo()
     showModal.value = true
   }
 
@@ -253,6 +265,10 @@ export const useCompanyStore = defineStore('company', () => {
     form.is_active = company.is_active
     form.established_at = company.established_at || ''
 
+    resetLogo()
+    hasStoredLogo.value = !!company.has_logo
+    if (hasStoredLogo.value) void loadLogoPreview(company.id)
+
     showModal.value = true
   }
 
@@ -265,6 +281,67 @@ export const useCompanyStore = defineStore('company', () => {
     editingId.value = null
     errorMsg.value = ''
     resetForm()
+    resetLogo()
+  }
+
+  // ============= Logo =============
+
+  const readFileAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+
+  const revokeLogoPreview = () => {
+    if (logoPreviewUrl.value) URL.revokeObjectURL(logoPreviewUrl.value)
+    logoPreviewUrl.value = null
+  }
+
+  const resetLogo = () => {
+    logoDataUrl.value = null
+    logoRemoved.value = false
+    hasStoredLogo.value = false
+    logoError.value = null
+    revokeLogoPreview()
+  }
+
+  const loadLogoPreview = async (id: string) => {
+    try {
+      const blob = await useCompanyApi().fetchCompanyLogo(id)
+      if (blob) logoPreviewUrl.value = URL.createObjectURL(blob)
+    } catch {
+      // Preview only: the stored logo stays as it is
+    }
+  }
+
+  /** Use a file the user picked. A wrong type or size sets logoError and keeps the current logo. */
+  const pickLogo = async (file: File) => {
+    logoError.value = companyLogoFileError(file)
+    if (logoError.value) return
+    logoDataUrl.value = await readFileAsDataUrl(file)
+    logoRemoved.value = false
+  }
+
+  /** Remove the logo: the stored one is deleted on save; a picked one is dropped. */
+  const removeLogo = () => {
+    logoDataUrl.value = null
+    logoError.value = null
+    logoRemoved.value = hasStoredLogo.value
+    hasStoredLogo.value = false
+    revokeLogoPreview()
+  }
+
+  /** Runs after the company is saved (it needs the company id). */
+  const applyLogoChange = async (companyId: string) => {
+    const api = useCompanyApi()
+    if (logoDataUrl.value) {
+      await api.setCompanyLogo(companyId, logoDataUrl.value)
+    } else if (logoRemoved.value) {
+      await api.deleteCompanyLogo(companyId)
+    }
+    logoDataUrl.value = null
+    logoRemoved.value = false
   }
 
   /**
@@ -381,6 +458,13 @@ export const useCompanyStore = defineStore('company', () => {
     search,
     form,
     columns,
+    logoDisplayUrl,
+    logoError,
+    hasStoredLogo,
+
+    // Logo actions
+    pickLogo,
+    removeLogo,
 
     // Getters
     totalPages,

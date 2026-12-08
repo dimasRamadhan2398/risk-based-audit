@@ -54,6 +54,9 @@ func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegist
 		companies.POST("", controller.GetCompany().Create)
 		companies.PUT("/:id", controller.GetCompany().Update)
 		companies.DELETE("/:id", controller.GetCompany().Delete)
+		companies.GET("/:id/logo", controller.GetCompany().GetLogo)
+		companies.PUT("/:id/logo", controller.GetCompany().SetLogo)
+		companies.DELETE("/:id/logo", controller.GetCompany().DeleteLogo)
 	}
 
 	businessUnits := api.Group("/business-units")

@@ -17,6 +17,8 @@ type CompanyServiceInterface interface {
 	Create(ctx *base.BaseService, company *models.Company) (*models.Company, error)
 	Update(ctx *base.BaseService, id string, company *models.Company) (*models.Company, error)
 	Delete(ctx *base.BaseService, id string) error
+	SetLogo(ctx *base.BaseService, id string, mime string, data []byte) (*models.Company, error)
+	DeleteLogo(ctx *base.BaseService, id string) (*models.Company, error)
 }
 type CompanyService struct{ companyRepo repo.ICompanyRepository }
 
@@ -69,6 +71,42 @@ func (s *CompanyService) Delete(ctx *base.BaseService, id string) error {
 	}
 	return nil
 }
+// SetLogo stores a validated logo (mime and data come from companylogo) on the company.
+func (s *CompanyService) SetLogo(ctx *base.BaseService, id string, mime string, data []byte) (*models.Company, error) {
+	if len(data) == 0 {
+		return nil, errInvalidCompanyBody
+	}
+	return s.updateLogo(id, mime, data)
+}
+
+// DeleteLogo removes the company's logo. It is a no-op when none is set.
+func (s *CompanyService) DeleteLogo(ctx *base.BaseService, id string) (*models.Company, error) {
+	return s.updateLogo(id, "", nil)
+}
+
+func (s *CompanyService) updateLogo(id string, mime string, data []byte) (*models.Company, error) {
+	if s.companyRepo == nil {
+		return nil, apperrors.Internal("", nil)
+	}
+	companyID, err := uuid.Parse(id)
+	if err != nil {
+		return nil, apperrors.InvalidID(err)
+	}
+	company, err := s.companyRepo.FindByID(companyID)
+	if err != nil {
+		if err == apperrors.ErrNotFound {
+			return nil, apperrors.ErrCompanyNotFound
+		}
+		return nil, apperrors.DB(err, apperrors.OpRead, "Failed to load the company.")
+	}
+	company.LogoMime = mime
+	company.LogoData = data
+	if err := s.companyRepo.Update(company); err != nil {
+		return nil, apperrors.DB(err, apperrors.OpUpdate, "Failed to save the company logo.")
+	}
+	return company, nil
+}
+
 func (s *CompanyService) FindAll(ctx *base.BaseService) (*[]models.Company, error) {
 	companies, err := s.companyRepo.FindAll()
 	if err != nil {

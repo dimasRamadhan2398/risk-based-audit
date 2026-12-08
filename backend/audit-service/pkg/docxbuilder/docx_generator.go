@@ -6,6 +6,9 @@ import (
 	"encoding/base64"
 	"encoding/xml"
 	"fmt"
+	"image"
+	_ "image/jpeg" // registers the JPEG decoder for image.DecodeConfig
+	_ "image/png"  // registers the PNG decoder for image.DecodeConfig
 	"strings"
 	"time"
 
@@ -106,6 +109,19 @@ func GenerateAuditReportDocx(data LHAData) ([]byte, error) {
 		)
 	}
 
+	// Company logo for the cover page: stored as one more media part
+	if logo := data.CompanyLogo; logo != nil && len(logo.Data) > 0 {
+		ext := "png"
+		if logo.Mime == "image/jpeg" {
+			ext = "jpg"
+		}
+		sigImages = append(sigImages, sigImgItem{
+			relID:    companyLogoRelID,
+			filename: "word/media/company_logo." + ext,
+			data:     logo.Data,
+		})
+	}
+
 	// 1. [Content_Types].xml
 	contentTypes := `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -185,6 +201,30 @@ func GenerateAuditReportDocx(data LHAData) ([]byte, error) {
 	}
 
 	return buf.Bytes(), nil
+}
+
+// companyLogoRelID is the relationship id of the company logo image in document.xml.rels
+const companyLogoRelID = "rId_company_logo"
+
+// Logo box on the cover: at most 4 cm wide and 3 cm high (EMU: 360000 per cm).
+const (
+	logoMaxCX = 1440000
+	logoMaxCY = 1080000
+)
+
+// companyLogoParagraph draws the logo centered, keeping its aspect ratio.
+// An unreadable size falls back to the box's full width and a 2:1 height.
+func companyLogoParagraph(img []byte) string {
+	cx, cy := logoMaxCX, logoMaxCX/2
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(img)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		cy = logoMaxCX * cfg.Height / cfg.Width
+		if cy > logoMaxCY {
+			cy = logoMaxCY
+			cx = logoMaxCY * cfg.Width / cfg.Height
+		}
+	}
+	return fmt.Sprintf(`<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="240"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="900" name="Company Logo"/><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="900" name="Company Logo"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="%s"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`,
+		cx, cy, companyLogoRelID, cx, cy)
 }
 
 func addZipFile(zw *zip.Writer, filename string, content string) error {
@@ -271,6 +311,9 @@ func buildDocumentXML(data LHAData, sigItems []docxSignature) (string, error) {
 
 	// --- COVER PAGE ---
 	body.WriteString(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr></w:p>`)
+	if data.CompanyLogo != nil && len(data.CompanyLogo.Data) > 0 {
+		body.WriteString(companyLogoParagraph(data.CompanyLogo.Data))
+	}
 	body.WriteString(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="36"/><w:color w:val="003366"/></w:rPr><w:t xml:space="preserve">LAPORAN HASIL AUDIT</w:t></w:r></w:p>`)
 	body.WriteString(fmt.Sprintf(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">No. : %s</w:t></w:r></w:p>`, repNumber))
 	body.WriteString(fmt.Sprintf(`<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t xml:space="preserve">Tanggal : %s</w:t></w:r></w:p>`, escapedDateStr))
