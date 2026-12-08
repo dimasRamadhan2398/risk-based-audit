@@ -6257,6 +6257,20 @@
         "status": "Status"
       }
     },
+    "referenceRegion": {
+      "countryPlaceholder": "Select a country",
+      "provincePlaceholder": "Select a province",
+      "cityPlaceholder": "Select a city / regency",
+      "cityPlaceholderAll": "Select a city / regency (all provinces)",
+      "searchPlaceholder": "Search...",
+      "countryTypePlaceholder": "Type the country",
+      "provinceTypePlaceholder": "Type the province",
+      "cityTypePlaceholder": "Type the city / regency",
+      "loadFailed": "The reference list could not be loaded. You can type the value instead.",
+      "retry": "Retry",
+      "savedValue": "{value} (saved value)",
+      "unlistedHint": "This saved value is not in the reference list. It is kept as it is unless you change it."
+    },
     "region": {
       "title": "Region Management",
       "subtitle": "Manage domestic and international regions, their heads and the branches they cover",

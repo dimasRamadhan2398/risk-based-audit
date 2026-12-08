@@ -6200,6 +6200,20 @@
         "status": "Status"
       }
     },
+    "referenceRegion": {
+      "countryPlaceholder": "Pilih negara",
+      "provincePlaceholder": "Pilih provinsi",
+      "cityPlaceholder": "Pilih kabupaten / kota",
+      "cityPlaceholderAll": "Pilih kabupaten / kota (semua provinsi)",
+      "searchPlaceholder": "Cari...",
+      "countryTypePlaceholder": "Ketik nama negara",
+      "provinceTypePlaceholder": "Ketik nama provinsi",
+      "cityTypePlaceholder": "Ketik nama kabupaten / kota",
+      "loadFailed": "Daftar referensi tidak dapat dimuat. Anda tetap dapat mengetik nilainya.",
+      "retry": "Coba lagi",
+      "savedValue": "{value} (nilai tersimpan)",
+      "unlistedHint": "Nilai tersimpan ini tidak ada di daftar referensi. Nilai tetap disimpan apa adanya kecuali Anda mengubahnya."
+    },
     "region": {
       "title": "Manajemen Wilayah",
       "subtitle": "Kelola wilayah domestik dan internasional, kepala wilayah, serta cabang yang dicakup",
