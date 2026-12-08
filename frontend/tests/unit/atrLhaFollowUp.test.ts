@@ -110,7 +110,7 @@ describe('re-detected findings keep their ids', () => {
 
   it('a "replace" sync reuses the id of the saved finding with the same title; new findings get none', async () => {
     global.$fetch = backend({
-      status: 'Final',
+      status: 'Draft',
       autoFindings: [finding(' kas SELISIH '), finding('Temuan baru'), finding('Otorisasi lemah')]
     })
     const store = useAuditResultReportStore()
@@ -119,8 +119,21 @@ describe('re-detected findings keep their ids', () => {
     await store.runAutoDetectFindings('replace')
     expect(store.reportForm.findings.map(f => [f.title.trim(), f.id])).toEqual([
       ['kas SELISIH', 'f-1'],
-      ['Temuan baru', undefined],
-      ['Otorisasi lemah', 'f-2']
+      ['Otorisasi lemah', 'f-2'],
+      ['Temuan baru', undefined]
     ])
+  })
+
+  it('does not sync an approved LHA', async () => {
+    global.$fetch = backend({ status: 'Final', autoFindings: [finding('Temuan baru')] })
+    const store = useAuditResultReportStore()
+    await store.fetchReports()
+    store.editReport(store.reportList[0])
+    const before = JSON.stringify(store.reportForm.findings)
+    vi.mocked(global.$fetch).mockClear()
+    await store.runAutoDetectFindings('replace')
+    await store.runAutoDetectFindings('merge')
+    expect(JSON.stringify(store.reportForm.findings)).toBe(before)
+    expect(global.$fetch).not.toHaveBeenCalled()
   })
 })

@@ -7,12 +7,20 @@ import type {
   WorkingPaperSample,
   WorkingPaperCause,
   WorkingPaperPlan,
-  AssignmentLetter
+  AssignmentLetter,
+  AoiEvidence,
+  AoiEvidenceKind
 } from '~/types/audit'
 import { ROOT_CAUSE_METHOD_OPTIONS, TEST_RESULT_OPTIONS } from '~/types/audit'
-import type { Employee } from '~/types/master'
+import type { Employee, JobRole } from '~/types/master'
 import { useEmployeeApi } from '~/composables/useEmployeeApi'
+import { useJobRoleApi } from '~/composables/useJobRoleApi'
+import {
+  APPROVER_POSITION_TYPES, PIC_POSITION_TYPES, aoiUrl, canSubmitAoi, deleteAoiEvidence,
+  employeeOptionsByPosition, isAoiApproved, isAoiLocked, matchEmployeeCode, uploadAoiEvidence
+} from '~/utils/aoiApproval'
 import { useAuditFieldworkStore } from './audit-fieldwork'
+import { useGlobalModalStore } from './global-modal'
 import { useAssignmentLetterStore } from './assignment-letter'
 import { useLocationStore } from './location'
 import { useRiskProfileStore, riskLevelConfig } from './risk-profile'
@@ -69,41 +77,6 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
   const locationStore = useLocationStore()
   const riskProfileStore = useRiskProfileStore()
   const toast = useToastNotification()
-
-  const fileInput = ref<HTMLInputElement | null>(null)
-
-  // Picu klik pada input file yang tersembunyi
-  const triggerUpload = () => {
-    fileInput.value?.click()
-  }
-
-  // Handle perubahan file
-  const onFileChange = (e: Event) => {
-    const target = e.target as HTMLInputElement
-    const files = target.files
-
-    if (files && files[0]) {
-      const file = files[0]
-
-      // Validasi Ukuran (Contoh: 10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error(t('workingPaper.common.fileTooLarge'))
-        return
-      }
-
-      // Simpan ke Store
-      causeForm.evidenceFile = file
-      console.log('File chosen:', file.name)
-    }
-  }
-
-  // Hapus file
-  const removeFile = () => {
-    causeForm.evidenceFile = null
-    if (fileInput.value) {
-      fileInput.value.value = '' // Reset input agar bisa upload file yang sama lagi
-    }
-  }
 
   // Fungsi untuk mendapatkan daftar anggota yang tersedia untuk baris tertentu
   const getAvailableMembers = (currentIndex: number) => {
@@ -234,7 +207,8 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     { key: 'recommendations', accessorKey: 'recommendations', header: t('workingPaper.causeForm.recommendations'), class: 'min-w-[200px]' },
     { key: 'actionPlan', accessorKey: 'actionPlan', header: t('workingPaper.causeForm.actionPlan'), class: 'min-w-[200px]' },
     { key: 'pic', accessorKey: 'pic', header: t('workingPaper.columns.pic'), class: 'w-44 min-w-[140px]' },
-    { key: 'evidenceFile', accessorKey: 'evidenceFile', header: t('workingPaper.columns.evidenceDocument'), class: 'w-40 min-w-[140px]' },
+    { key: 'evidenceFile', accessorKey: 'evidenceFile', header: t('workingPaper.columns.evidenceDocument'), class: 'w-48 min-w-[160px]' },
+    { key: 'approvalStatus', accessorKey: 'approvalStatus', header: t('aoiApproval.columns.status'), class: 'w-48 min-w-[160px]' },
     { key: 'actions', accessorKey: 'actions', header: t('workingPaper.columns.actions'), class: 'w-24 min-w-[90px] whitespace-nowrap text-center' }
   ])
 
@@ -375,7 +349,6 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     mitigationPlanOption: '',
     criteria: '',
     impact: '',
-    evidenceFile: null,
     rootCause: [
       { id: Date.now(), method: 'People', w1: '', w2: '', w3: '' }
     ],
@@ -385,8 +358,25 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     targetDate: '',
     actionEvidence: '',
     pic: '',
-    finalApprover: ''
+    finalApprover: '',
+    picEmployeeCode: '',
+    finalApproverEmployeeCode: ''
   })
+
+  // F-04 evidence: files chosen but not uploaded yet (uploaded after the AOI is saved),
+  // files already on the server, and the legacy file name of old rows.
+  const pendingConditionFiles = ref<File[]>([])
+  const pendingActionFiles = ref<File[]>([])
+  const causeEvidences = ref<AoiEvidence[]>([])
+  const legacyEvidenceFile = ref('')
+  const savingF04 = ref(false)
+
+  const resetCauseEvidence = () => {
+    pendingConditionFiles.value = []
+    pendingActionFiles.value = []
+    causeEvidences.value = []
+    legacyEvidenceFile.value = ''
+  }
 
   const planForm = reactive<WorkingPaperPlanForm>({
     recommendation: '',
@@ -446,12 +436,7 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
       if (planForm.pic) {
         planForm.pic = resolveEmployeeOption(planForm.pic)
       }
-      if (causeForm.pic) {
-        causeForm.pic = resolveEmployeeOption(causeForm.pic)
-      }
-      if (causeForm.finalApprover) {
-        causeForm.finalApprover = resolveEmployeeOption(causeForm.finalApprover)
-      }
+      resolveCauseAssignees()
     } catch (error: any) {
       console.error('Failed to fetch employees for working paper action plan:', error)
       employeesError.value = extractErrorMessage(error, 'Gagal memuat data karyawan.')
@@ -468,19 +453,47 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     if (planForm.pic && !list.includes(planForm.pic)) {
       list.unshift(planForm.pic)
     }
-    if (causeForm.pic && !list.includes(causeForm.pic)) {
-      list.unshift(causeForm.pic)
-    }
     return list
   })
 
-  const finalApproverOptions = computed(() => {
-    const list = employees.value.map(e => e.employee_code ? `${e.full_name} (${e.employee_code})` : e.full_name)
-    if (causeForm.finalApprover && !list.includes(causeForm.finalApprover)) {
-      list.unshift(causeForm.finalApprover)
+  // F-04 PIC / Final Approver: chosen from the position-filtered list only (no typed names).
+  const jobRoles = ref<JobRole[]>([])
+  const jobRolesLoading = ref(false)
+
+  const causePicOptions = computed(() => employeeOptionsByPosition(employees.value, jobRoles.value, PIC_POSITION_TYPES))
+  const finalApproverOptions = computed(() => employeeOptionsByPosition(employees.value, jobRoles.value, APPROVER_POSITION_TYPES))
+
+  // Old rows hold only a typed name: select it when it names exactly one eligible person.
+  // Otherwise the text stays as it is and the form asks for a new selection.
+  const resolveCauseAssignees = () => {
+    if (!causeForm.picEmployeeCode) {
+      causeForm.picEmployeeCode = matchEmployeeCode(causeForm.pic, causePicOptions.value)
     }
-    return list
-  })
+    if (!causeForm.finalApproverEmployeeCode) {
+      causeForm.finalApproverEmployeeCode = matchEmployeeCode(causeForm.finalApprover, finalApproverOptions.value)
+    }
+  }
+
+  const fetchJobRoles = async () => {
+    if (jobRoles.value.length || jobRolesLoading.value) return
+    jobRolesLoading.value = true
+    try {
+      jobRoles.value = await useJobRoleApi().getAllJobRoles()
+      resolveCauseAssignees()
+    } finally {
+      jobRolesLoading.value = false
+    }
+  }
+
+  const selectCausePic = (code: string) => {
+    causeForm.picEmployeeCode = code || ''
+    causeForm.pic = causePicOptions.value.find(o => o.value === code)?.label || ''
+  }
+
+  const selectFinalApprover = (code: string) => {
+    causeForm.finalApproverEmployeeCode = code || ''
+    causeForm.finalApprover = finalApproverOptions.value.find(o => o.value === code)?.label || ''
+  }
 
   const loading = ref(false)
   const errorMsg = ref('')
@@ -1115,60 +1128,70 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     }
   }
 
-  const addF04 = async (causeForm: WorkingPaperCauseForm) => {
-    const newCause = {
-      workingPaperId: fieldworkStore.selectedAssignmentLetter,
-      condition: causeForm.condition,
-      riskEvent: causeForm.riskEvent,
-      cause: causeForm.cause,
-      riskLevel: causeForm.riskLevel,
-      mitigationPlanOption: causeForm.mitigationPlanOption,
-      criteria: causeForm.criteria,
-      impact: causeForm.impact,
-      evidenceFile: causeForm.evidenceFile ? causeForm.evidenceFile.name : null,
-      rootCause: causeForm.rootCause,
-      recommendations: (causeForm.recommendations || []).filter(r => r.recommendation?.trim()),
-      auditeeResponse: causeForm.auditeeResponse,
-      actionPlan: causeForm.actionPlan,
-      targetDate: causeForm.targetDate,
-      actionEvidence: causeForm.actionEvidence,
-      pic: causeForm.pic,
-      finalApprover: causeForm.finalApprover
-    }
-    const baseUrl = getAuditServiceBaseUrl()
-    await $fetch(`${baseUrl}/working-papers/causes`, {
-      method: 'POST',
-      body: newCause
-    })
-    await fetchAllData()
+  // The legacy evidenceFile / actionEvidence texts are not sent, so old values stay as stored.
+  const causePayload = (form: WorkingPaperCauseForm) => ({
+    workingPaperId: fieldworkStore.selectedAssignmentLetter,
+    condition: form.condition,
+    riskEvent: form.riskEvent,
+    cause: form.cause,
+    riskLevel: form.riskLevel,
+    mitigationPlanOption: form.mitigationPlanOption,
+    criteria: form.criteria,
+    impact: form.impact,
+    rootCause: form.rootCause,
+    recommendations: (form.recommendations || []).filter(r => r.recommendation?.trim()),
+    auditeeResponse: form.auditeeResponse,
+    actionPlan: form.actionPlan,
+    targetDate: form.targetDate,
+    pic: form.pic,
+    finalApprover: form.finalApprover,
+    picEmployeeCode: form.picEmployeeCode,
+    finalApproverEmployeeCode: form.finalApproverEmployeeCode
+  })
+
+  const addF04 = async (form: WorkingPaperCauseForm): Promise<string> => {
+    const res: any = await $fetch(aoiUrl(), { method: 'POST', body: causePayload(form) })
+    return String(res?.data?.id ?? res?.id ?? '')
   }
 
-  const updateF04 = async (id: string, updatedData: WorkingPaperCauseForm) => {
-    const payload = {
-      workingPaperId: fieldworkStore.selectedAssignmentLetter,
-      condition: updatedData.condition,
-      riskEvent: updatedData.riskEvent,
-      cause: updatedData.cause,
-      riskLevel: updatedData.riskLevel,
-      mitigationPlanOption: updatedData.mitigationPlanOption,
-      criteria: updatedData.criteria,
-      impact: updatedData.impact,
-      evidenceFile: updatedData.evidenceFile ? updatedData.evidenceFile.name : null,
-      rootCause: updatedData.rootCause,
-      recommendations: (updatedData.recommendations || []).filter(r => r.recommendation?.trim()),
-      auditeeResponse: updatedData.auditeeResponse,
-      actionPlan: updatedData.actionPlan,
-      targetDate: updatedData.targetDate,
-      actionEvidence: updatedData.actionEvidence,
-      pic: updatedData.pic,
-      finalApprover: updatedData.finalApprover
+  const updateF04 = async (id: string, form: WorkingPaperCauseForm) => {
+    await $fetch(aoiUrl(`/${id}`), { method: 'PUT', body: causePayload(form) })
+  }
+
+  /** Uploads the chosen files one by one; files that fail stay pending. */
+  const uploadPendingEvidence = async (causeId: string): Promise<string[]> => {
+    const failures: string[] = []
+    const queues: [AoiEvidenceKind, typeof pendingConditionFiles][] = [
+      ['condition', pendingConditionFiles],
+      ['action', pendingActionFiles]
+    ]
+    for (const [kind, queue] of queues) {
+      const failed: File[] = []
+      for (const file of queue.value) {
+        try {
+          if (!causeId) throw new Error(t('aoiApproval.evidence.missingId'))
+          await uploadAoiEvidence(causeId, file, kind)
+        } catch (error) {
+          failed.push(file)
+          failures.push(`${file.name}: ${extractErrorMessage(error, t('aoiApproval.evidence.uploadFailed'))}`)
+        }
+      }
+      queue.value = failed
     }
-    const baseUrl = getAuditServiceBaseUrl()
-    await $fetch(`${baseUrl}/working-papers/causes/${id}`, {
-      method: 'PUT',
-      body: payload
-    })
-    await fetchAllData()
+    return failures
+  }
+
+  const removeCauseEvidence = async (evidence: AoiEvidence) => {
+    const causeId = editingIdF04.value
+    if (!causeId) return
+    if (!await useGlobalModalStore().confirmDelete({ description: t('aoiApproval.evidence.deleteConfirm', { name: evidence.fileName }) })) return
+    try {
+      await deleteAoiEvidence(causeId, evidence.id)
+      causeEvidences.value = causeEvidences.value.filter(e => e.id !== evidence.id)
+      await fetchAllData()
+    } catch (error) {
+      toast.showError(t('aoiApproval.evidence.deleteFailed'), extractErrorMessage(error, t('aoiApproval.evidence.deleteFailed')))
+    }
   }
 
   const deleteF04 = async (id: string) => {
@@ -1236,7 +1259,6 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
       mitigationPlanOption: '',
       criteria: '',
       impact: '',
-      evidenceFile: null,
       rootCause: [],
       recommendations: [],
       auditeeResponse: '',
@@ -1244,26 +1266,52 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
       targetDate: '',
       actionEvidence: '',
       pic: '',
-      finalApprover: ''
+      finalApprover: '',
+      picEmployeeCode: '',
+      finalApproverEmployeeCode: ''
     })
+    resetCauseEvidence()
     fetchSopOptions()
     fetchEmployees()
+    fetchJobRoles()
     showModalF04.value = true
   }
 
   const handleSubmitF04 = async () => {
+    if (savingF04.value) return
+    savingF04.value = true
     try {
-      if (isEditingF04.value && editingIdF04.value) {
-        await updateF04(editingIdF04.value, { ...causeForm })
-        toast.success(t('workingPaper.messages.causeUpdated'))
+      const wasEditing = isEditingF04.value && !!editingIdF04.value
+      let causeId = editingIdF04.value || ''
+      if (wasEditing) {
+        await updateF04(causeId, { ...causeForm })
       } else {
-        await addF04({ ...causeForm })
-        toast.showSuccess(t('workingPaper.messages.causeSaved'))
+        causeId = await addF04({ ...causeForm })
       }
+      const failures = await uploadPendingEvidence(causeId)
+      await fetchAllData()
+
+      if (failures.length) {
+        // The AOI itself is saved. Stay on it in edit mode so a retry does not create a second one.
+        if (causeId) {
+          isEditingF04.value = true
+          editingIdF04.value = causeId
+          const saved: any = dataF04.value.find(c => c.id === causeId)
+          causeEvidences.value = saved?.evidences || []
+        } else {
+          closeModalF04()
+        }
+        toast.showError(t('aoiApproval.evidence.partialTitle', { count: failures.length }), failures.join('; '))
+        return
+      }
+
+      toast.showSuccess(t(wasEditing ? 'workingPaper.messages.causeUpdated' : 'workingPaper.messages.causeSaved'))
       closeModalF04()
     } catch (error: any) {
       const detail = extractErrorMessage(error, t('workingPaper.messages.saveFailed'))
       toast.showError(t('workingPaper.messages.saveFailed'), detail)
+    } finally {
+      savingF04.value = false
     }
   }
 
@@ -1278,7 +1326,6 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     causeForm.mitigationPlanOption = cause.mitigationPlanOption || ''
     causeForm.criteria = cause.criteria || ''
     causeForm.impact = cause.impact || ''
-    causeForm.evidenceFile = cause.evidenceFile ? new File([], cause.evidenceFile) : null
     causeForm.rootCause = cause.rootCause ? cause.rootCause.map((rca: any) => ({ ...rca })) : []
     causeForm.recommendations = Array.isArray(cause.recommendations)
       ? cause.recommendations.map((rec: any, idx: number) => (
@@ -1291,12 +1338,60 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     causeForm.actionPlan = cause.actionPlan || ''
     causeForm.targetDate = cause.targetDate || ''
     causeForm.actionEvidence = cause.actionEvidence || ''
-    causeForm.pic = resolveEmployeeOption(cause.pic)
-    causeForm.finalApprover = resolveEmployeeOption(cause.finalApprover)
+    causeForm.pic = cause.pic || ''
+    causeForm.finalApprover = cause.finalApprover || ''
+    causeForm.picEmployeeCode = cause.picEmployeeCode || ''
+    causeForm.finalApproverEmployeeCode = cause.finalApproverEmployeeCode || ''
 
+    resetCauseEvidence()
+    causeEvidences.value = Array.isArray(cause.evidences) ? [...cause.evidences] : []
+    legacyEvidenceFile.value = cause.evidenceFile || ''
+
+    resolveCauseAssignees()
     fetchSopOptions()
     fetchEmployees()
+    fetchJobRoles()
     showModalF04.value = true
+  }
+
+  /** Edit from the table: pending AOIs are locked, approved ones need re-approval afterwards. */
+  const requestEditF04 = async (cause: WorkingPaperCause) => {
+    if (isAoiLocked(cause)) {
+      toast.showWarning(t('aoiApproval.locked'))
+      return
+    }
+    if (isAoiApproved(cause)) {
+      const confirmed = await useGlobalModalStore().confirmSubmit({
+        title: t('aoiApproval.confirm.editApprovedTitle'),
+        description: cause.condition,
+        body: [t('aoiApproval.confirm.editApprovedBody')],
+        confirmLabel: t('aoiApproval.confirm.editApprovedLabel')
+      })
+      if (!confirmed) return
+    }
+    handleEditF04(cause)
+  }
+
+  const submitF04ForApproval = async (cause: WorkingPaperCause) => {
+    if (!cause.id || !canSubmitAoi(cause)) return
+    if (!cause.finalApproverEmployeeCode) {
+      toast.showWarning(t('aoiApproval.submit.approverRequiredTitle'), t('aoiApproval.submit.approverRequired'))
+      return
+    }
+    const confirmed = await useGlobalModalStore().confirmSubmit({
+      title: t('aoiApproval.submit.confirmTitle'),
+      description: cause.condition,
+      body: [t('aoiApproval.submit.confirmBody', { name: cause.finalApprover || cause.finalApproverEmployeeCode })],
+      confirmLabel: t('aoiApproval.submit.action')
+    })
+    if (!confirmed) return
+    try {
+      await $fetch(aoiUrl(`/${cause.id}/submit`), { method: 'POST' })
+      await fetchAllData()
+      toast.showSuccess(t('aoiApproval.submit.done'))
+    } catch (error) {
+      toast.showError(t('aoiApproval.submit.failed'), extractErrorMessage(error, t('aoiApproval.submit.failed')))
+    }
   }
 
   const handleDeleteF04 = async (id: string | undefined) => {
@@ -1584,8 +1679,11 @@ export const useWorkingPaperStore = defineStore('working-paper', () => {
     handleSubmitF01, handleSubmitF02, handleSubmitF03, handleSubmitF04, handleSubmitF05,
     handleEditF01, handleEditF02, handleEditF03, handleEditF04, handleEditF05,
     handleDeleteF01, handleDeleteF02, handleDeleteF03, handleDeleteF04, handleDeleteF05,
-    addSample, removeSample, addRootCause, removeRootCause, addRecommendation, removeRecommendation, triggerUpload, onFileChange,
-    checkSampleStatus, addTeamMember, removeTeamMember, getAvailableMembers, removeFile,
+    addSample, removeSample, addRootCause, removeRootCause, addRecommendation, removeRecommendation,
+    pendingConditionFiles, pendingActionFiles, causeEvidences, legacyEvidenceFile, savingF04, removeCauseEvidence,
+    causePicOptions, selectCausePic, selectFinalApprover, jobRoles, jobRolesLoading, fetchJobRoles,
+    requestEditF04, submitF04ForApproval, editingIdF04,
+    checkSampleStatus, addTeamMember, removeTeamMember, getAvailableMembers,
     addActivity, removeActivity,
     syncFromAssignmentLetter,
     activeHeaderLocation,

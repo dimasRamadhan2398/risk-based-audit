@@ -434,6 +434,18 @@ export interface WorkingPaperRecommendation {
   recommendation: string;
 }
 
+export type AoiApprovalStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED';
+export type AoiEvidenceKind = 'condition' | 'action';
+
+export interface AoiEvidence {
+  id: string;
+  kind: AoiEvidenceKind;
+  fileName: string;
+  fileSize: number;
+  uploadedBy?: string;
+  uploadedAt?: string;
+}
+
 export interface WorkingPaperCause {
   id?: string;
   workingPaperId?: string;
@@ -445,7 +457,8 @@ export interface WorkingPaperCause {
   mitigationPlanOption?: string;
   criteria: string;
   impact: string;
-  evidenceFile?: File | any | null;
+  /** Legacy: only a file name was recorded. Uploaded files are in `evidences`. */
+  evidenceFile?: string | null;
   rootCause: RootCauseItem[];
   recommendations?: WorkingPaperRecommendation[];
   auditeeResponse?: string;
@@ -454,6 +467,17 @@ export interface WorkingPaperCause {
   actionEvidence?: string;
   pic?: string;
   finalApprover?: string;
+  picEmployeeCode?: string;
+  finalApproverEmployeeCode?: string;
+  evidences?: AoiEvidence[];
+  // Approval fields are server-owned: never sent on create / update.
+  approvalStatus?: AoiApprovalStatus;
+  approvalNote?: string;
+  submittedAt?: string | null;
+  submittedBy?: string | null;
+  decidedAt?: string | null;
+  decidedBy?: string | null;
+  canApprove?: boolean;
 }
 
 export interface WorkingPaperCauseForm {
@@ -467,7 +491,6 @@ export interface WorkingPaperCauseForm {
   mitigationPlanOption: string;
   criteria: string;
   impact: string;
-  evidenceFile?: File | any | null;
   rootCause: RootCauseItem[];
   recommendations: WorkingPaperRecommendation[];
   auditeeResponse: string;
@@ -476,6 +499,8 @@ export interface WorkingPaperCauseForm {
   actionEvidence: string;
   pic: string;
   finalApprover: string;
+  picEmployeeCode: string;
+  finalApproverEmployeeCode: string;
 }
 
 export interface WorkingPaperPlan {

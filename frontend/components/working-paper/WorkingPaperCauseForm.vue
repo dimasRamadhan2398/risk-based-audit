@@ -102,6 +102,15 @@
             @update:open="(open: boolean) => { if (!open) formErrorMessage = '' }"
           />
 
+          <UAlert
+            v-if="editingApproved"
+            color="warning"
+            variant="subtle"
+            icon="i-heroicons-exclamation-triangle"
+            :title="t('aoiApproval.confirm.editApprovedTitle')"
+            :description="t('aoiApproval.confirm.editApprovedBody')"
+          />
+
           <!-- Step 1: Condition sampai Impact -->
           <div v-show="currentStep === 0" class="space-y-5">
             <UCard
@@ -195,12 +204,17 @@
                 <label class="block font-semibold text-sm text-[var(--text-main)]">
                   {{ t('workingPaper.causeForm.uploadEvidence') }}
                 </label>
-                <div @click="store.triggerUpload">
-                  <LocalizedFileInput
-                    accept="image/png, image/jpeg"
-                    @change="store.onFileChange"
-                  />
-                </div>
+                <AoiEvidenceList
+                  v-model:pending="store.pendingConditionFiles"
+                  :cause-id="store.editingIdF04"
+                  :evidences="conditionEvidences"
+                  :can-download="canAccessFiles"
+                  editable
+                  @delete="store.removeCauseEvidence"
+                />
+                <p v-if="store.legacyEvidenceFile" class="text-xs text-gray-500">
+                  {{ t('aoiApproval.evidence.legacyFileName', { name: store.legacyEvidenceFile }) }}
+                </p>
               </div>
 
               <!-- Criteria (Related Rules/SOP) -->
@@ -477,16 +491,22 @@
                 </UFormField>
 
                 <!-- Evidence -->
-                <UFormField
-                  :label="t('workingPaper.causeForm.actionEvidence')"
-                  name="actionEvidence"
-                >
-                  <UInput
-                    v-model="store.causeForm.actionEvidence"
-                    :placeholder="t('workingPaper.causeForm.actionEvidencePlaceholder')"
-                    class="w-full"
+                <div class="space-y-2 md:col-span-2 md:order-last">
+                  <label class="block font-semibold text-sm text-[var(--text-main)]">
+                    {{ t('workingPaper.causeForm.actionEvidence') }}
+                  </label>
+                  <AoiEvidenceList
+                    v-model:pending="store.pendingActionFiles"
+                    :cause-id="store.editingIdF04"
+                    :evidences="actionEvidences"
+                    :can-download="canAccessFiles"
+                    editable
+                    @delete="store.removeCauseEvidence"
                   />
-                </UFormField>
+                  <p v-if="store.causeForm.actionEvidence" class="text-xs text-gray-500 whitespace-pre-line">
+                    {{ t('aoiApproval.evidence.legacy') }}: {{ store.causeForm.actionEvidence }}
+                  </p>
+                </div>
 
                 <!-- PIC (diisi Manager/Supervisor) -->
                 <UFormField
@@ -494,19 +514,25 @@
                   name="pic"
                 >
                   <USelectMenu
-                    v-model="store.causeForm.pic"
+                    :model-value="selectedPic"
                     icon="i-heroicons-magnifying-glass"
-                    :items="store.picOptions"
-                    :loading="store.employeesLoading"
+                    :items="store.causePicOptions"
+                    value-key="value"
+                    :loading="store.employeesLoading || store.jobRolesLoading"
                     :placeholder="t('workingPaper.causeForm.picPlaceholder')"
                     class="w-full"
-                    create-item
-                    @create="(val: string) => { store.causeForm.pic = val.trim() }"
+                    @update:model-value="store.selectCausePic"
                   >
                     <template #empty>
-                      {{ store.employeesLoading ? t('common.loading') : (store.employeesError || t('masterData.employee.empty')) }}
+                      {{ assigneeEmptyText }}
                     </template>
                   </USelectMenu>
+                  <p
+                    v-if="staleAssignee(store.causeForm.pic, selectedPic)"
+                    class="mt-1 text-xs text-warning-600 dark:text-warning-400"
+                  >
+                    {{ t('aoiApproval.assignee.reselect', { name: store.causeForm.pic }) }}
+                  </p>
                 </UFormField>
 
                 <!-- Final Approver (diisi GM/Manager Unit/VP/EVP/Direktur) -->
@@ -515,19 +541,25 @@
                   name="finalApprover"
                 >
                   <USelectMenu
-                    v-model="store.causeForm.finalApprover"
+                    :model-value="selectedApprover"
                     icon="i-heroicons-magnifying-glass"
                     :items="store.finalApproverOptions"
-                    :loading="store.employeesLoading"
+                    value-key="value"
+                    :loading="store.employeesLoading || store.jobRolesLoading"
                     :placeholder="t('workingPaper.causeForm.finalApproverPlaceholder')"
                     class="w-full"
-                    create-item
-                    @create="(val: string) => { store.causeForm.finalApprover = val.trim() }"
+                    @update:model-value="store.selectFinalApprover"
                   >
                     <template #empty>
-                      {{ store.employeesLoading ? t('common.loading') : (store.employeesError || t('masterData.employee.empty')) }}
+                      {{ assigneeEmptyText }}
                     </template>
                   </USelectMenu>
+                  <p
+                    v-if="staleAssignee(store.causeForm.finalApprover, selectedApprover)"
+                    class="mt-1 text-xs text-warning-600 dark:text-warning-400"
+                  >
+                    {{ t('aoiApproval.assignee.reselect', { name: store.causeForm.finalApprover }) }}
+                  </p>
                 </UFormField>
               </div>
             </UCard>
@@ -570,6 +602,7 @@
               :label="store.isEditingF04 ? t('common.updateData') : t('common.submit')"
               color="primary"
               class="flex-1 sm:flex-none font-bold shadow-md shadow-primary/20"
+              :loading="store.savingF04"
               @click="handleSave"
             />
           </div>
@@ -583,11 +616,35 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useI18n } from '~/composables/useI18n'
 import { useWorkingPaperStore } from '~/stores/working-paper'
-import LocalizedFileInput from '~/components/shared/LocalizedFileInput.vue'
+import { useRbac } from '~/composables/useRbac'
+import AoiEvidenceList from '~/components/working-paper/AoiEvidenceList.vue'
+import { evidencesOfKind, isAoiApproved } from '~/utils/aoiApproval'
 import AppDatePicker from '~/components/shared/AppDatePicker.vue'
 
 const { t } = useI18n()
 const store = useWorkingPaperStore()
+const { canAccessFiles } = useRbac()
+
+const conditionEvidences = computed(() => evidencesOfKind({ evidences: store.causeEvidences }, 'condition'))
+const actionEvidences = computed(() => evidencesOfKind({ evidences: store.causeEvidences }, 'action'))
+const editingApproved = computed(() =>
+  store.isEditingF04 && isAoiApproved(store.dataF04.find(c => c.id === store.editingIdF04))
+)
+
+// A saved code that is no longer eligible shows as unselected, with the reselect hint below.
+const selectedPic = computed(() =>
+  store.causePicOptions.some(o => o.value === store.causeForm.picEmployeeCode) ? store.causeForm.picEmployeeCode : undefined
+)
+const selectedApprover = computed(() =>
+  store.finalApproverOptions.some(o => o.value === store.causeForm.finalApproverEmployeeCode) ? store.causeForm.finalApproverEmployeeCode : undefined
+)
+const staleAssignee = (name: string, selected?: string) =>
+  !!name && !selected && !store.employeesLoading && !store.jobRolesLoading
+const assigneeEmptyText = computed(() =>
+  store.employeesLoading || store.jobRolesLoading
+    ? t('common.loading')
+    : (store.employeesError || t('aoiApproval.assignee.empty'))
+)
 
 const currentStep = ref(0)
 const bodyRef = ref<HTMLElement | null>(null)

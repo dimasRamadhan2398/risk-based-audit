@@ -87,6 +87,13 @@ const rawItems = computed<NavigationMenuItem[][]>(() => [[
     to: '/dashboard'
   },
 
+  // AOI approvals: every role, since the designated approver may otherwise be read-only
+  {
+    label: t('navigation.aoiApprovals'),
+    icon: 'i-lucide-stamp',
+    to: '/aoi-approvals'
+  },
+
   // 2. Audit Charter
   {
     label: t('navigation.auditCharter'),
