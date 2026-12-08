@@ -556,6 +556,64 @@
       "placeholder": "Placeholder"
     }
   },
+  "setupChecklist": {
+    "title": "Siapkan AuditSphere",
+    "subtitle": "Selesaikan langkah berikut agar tim Anda siap melakukan audit.",
+    "progress": "{done} dari {total} langkah selesai",
+    "hide": "Sembunyikan daftar periksa",
+    "show": "Tampilkan daftar periksa",
+    "done": "Selesai",
+    "waitingFor": "Selesaikan \"{step}\" terlebih dahulu",
+    "couldNotCheck": "Gagal memeriksa status langkah ini",
+    "retry": "Coba lagi",
+    "steps": {
+      "company": {
+        "title": "Periksa profil perusahaan",
+        "description": "Data organisasi dan pekerjaan audit Anda terhubung dengan perusahaan ini.",
+        "action": "Periksa perusahaan"
+      },
+      "jobRoles": {
+        "title": "Buat jabatan",
+        "description": "Jabatan menjelaskan posisi setiap karyawan dan dapat menentukan hak akses bawaannya.",
+        "action": "Tambah jabatan"
+      },
+      "departments": {
+        "title": "Buat departemen",
+        "description": "Departemen menunjukkan struktur organisasi Anda dan tempat karyawan bertugas.",
+        "action": "Tambah departemen"
+      },
+      "employees": {
+        "title": "Tambahkan karyawan",
+        "description": "Data karyawan diperlukan untuk menempatkan orang pada departemen dan penugasan audit.",
+        "action": "Tambah karyawan"
+      },
+      "logins": {
+        "title": "Berikan akun login kepada tim",
+        "description": "Anggota tim memerlukan akun login untuk masuk ke AuditSphere.",
+        "action": "Kelola akun login"
+      },
+      "vmg": {
+        "title": "Tetapkan visi, misi, dan goals",
+        "description": "Visi, misi, dan goals menjaga perencanaan audit selaras dengan arah organisasi Anda.",
+        "action": "Isi visi dan misi"
+      },
+      "charter": {
+        "title": "Tambahkan Audit Charter",
+        "description": "Audit Charter menetapkan secara resmi tujuan, wewenang, dan tanggung jawab audit internal.",
+        "action": "Tambah Audit Charter"
+      },
+      "riskProfile": {
+        "title": "Buat profil risiko pertama",
+        "description": "Profil risiko membantu Anda menentukan area yang perlu diaudit lebih dahulu.",
+        "action": "Buat profil risiko"
+      }
+    },
+    "addCompanyFirst": {
+      "title": "Tambahkan perusahaan terlebih dahulu",
+      "description": "Visi, misi, dan goals melekat pada perusahaan, jadi tambahkan perusahaan sebelum mengisi formulir ini.",
+      "action": "Tambah perusahaan"
+    }
+  },
   "auditExecution": {
     "resetFilter": "Reset",
     "title": "Audit Execution Status",
@@ -4200,9 +4258,9 @@
       "actionEvidence": "Evidence",
       "actionEvidencePlaceholder": "Contoh: Dokumen SOP revisi, berita acara implementasi, screenshot sistem...",
       "pic": "PIC (Manager/Supervisor)",
-      "picPlaceholder": "Pilih dari karyawan atau ketik nama PIC (Manager/Supervisor)...",
+      "picPlaceholder": "Cari dan pilih PIC (Supervisor/Manager)...",
       "finalApprover": "Final Approver (GM/Manager Unit/VP/EVP/Direktur)",
-      "finalApproverPlaceholder": "Pilih dari karyawan atau ketik nama Final Approver (GM/Manager Unit/VP/EVP/Direktur)...",
+      "finalApproverPlaceholder": "Cari dan pilih Final Approver (Manager ke atas)...",
       "updateData": "Perbarui Data",
       "submit": "Kirim",
       "stepper": {
@@ -5458,6 +5516,7 @@
     }
   },
   "navigation": {
+    "aoiApprovals": "Persetujuan AOI",
     "dashboard": "Dashboard",
     "company": "Perusahaan",
     "auditCharter": "Audit Charter",
@@ -6696,6 +6755,18 @@
     }
   },
   "siteGenerator": {
+    "company": {
+      "name": "Nama perusahaan",
+      "nameTooltip": "Perusahaan milik klien, ditambahkan ke data master klien. Admin dapat mengubahnya nanti.",
+      "nameError": "Isi {min} sampai {max} karakter.",
+      "type": "Status perusahaan",
+      "typeTooltip": "Posisi perusahaan ini dalam struktur grup klien.",
+      "types": {
+        "holding": "Induk (Holding)",
+        "subsidiary": "Anak Perusahaan",
+        "branch": "Cabang"
+      }
+    },
     "regionPreset": {
       "label": "Wilayah awal",
       "tooltip": "Mengisi daftar wilayah awal di Master Data tenant (region_preset). Admin tenant dapat mengubahnya setelahnya.",
@@ -7612,6 +7683,107 @@
       "executiveSummaryReport": "Laporan Executive Summary",
       "assignmentLetter": "Dokumen Surat Tugas",
       "workingPaper": "Kertas Kerja"
+    }
+  },
+  "aoiApproval": {
+    "columns": {
+      "status": "Status Persetujuan"
+    },
+    "status": {
+      "DRAFT": "Draf",
+      "PENDING_APPROVAL": "Menunggu persetujuan",
+      "APPROVED": "Disetujui",
+      "REJECTED": "Ditolak"
+    },
+    "locked": "Terkunci selama menunggu persetujuan.",
+    "rejectionNote": "Catatan penolakan",
+    "assignee": {
+      "empty": "Tidak ada karyawan aktif dengan jabatan yang sesuai.",
+      "reselect": "Isian tersimpan \"{name}\" tidak cocok dengan karyawan yang sesuai. Silakan pilih ulang."
+    },
+    "submit": {
+      "action": "Ajukan persetujuan",
+      "confirmTitle": "Ajukan AOI ini untuk disetujui?",
+      "confirmBody": "AOI akan dikirim ke {name} dan tidak dapat diubah sampai diputuskan.",
+      "approverRequiredTitle": "Final Approver wajib dipilih",
+      "approverRequired": "Edit AOI dan pilih Final Approver dari daftar terlebih dahulu.",
+      "done": "AOI diajukan untuk persetujuan.",
+      "failed": "Gagal mengajukan AOI"
+    },
+    "confirm": {
+      "editApprovedTitle": "AOI ini sudah disetujui",
+      "editApprovedBody": "Mengubah AOI atau buktinya mengembalikannya ke Draf, sehingga harus disetujui ulang.",
+      "editApprovedLabel": "Tetap edit",
+      "approveTitle": "Setujui AOI ini?",
+      "approveBody": "AOI yang disetujui dipakai dalam Laporan Hasil Audit.",
+      "rejectTitle": "Tolak AOI ini?",
+      "rejectBody": "AOI dikembalikan ke auditor beserta catatan Anda."
+    },
+    "evidence": {
+      "kind": {
+        "condition": "Bukti temuan",
+        "action": "Bukti rencana aksi"
+      },
+      "add": "Tambah file",
+      "hint": "PDF, Office, CSV, TXT, gambar, atau ZIP, maksimal 10 MB per file. Diunggah saat disimpan.",
+      "none": "Belum ada file.",
+      "notUploadedYet": "Belum diunggah",
+      "download": "Unduh {name}",
+      "delete": "Hapus {name}",
+      "removePending": "Batalkan {name}",
+      "deleteConfirm": "Hapus file \"{name}\" secara permanen?",
+      "deleteFailed": "Gagal menghapus file",
+      "downloadFailed": "Gagal mengunduh file",
+      "uploadFailed": "Gagal mengunggah",
+      "missingId": "Server tidak mengembalikan ID AOI.",
+      "partialTitle": "AOI tersimpan, tetapi {count} file gagal diunggah",
+      "rejectedTitle": "Sebagian file tidak ditambahkan",
+      "problem": {
+        "type": "jenis file tidak diizinkan",
+        "size": "lebih dari 10 MB",
+        "empty": "file kosong"
+      },
+      "legacy": "Teks yang diisi sebelumnya",
+      "legacyFileName": "Nama file yang tercatat sebelumnya (file tidak tersimpan): {name}"
+    },
+    "inbox": {
+      "title": "Persetujuan AOI",
+      "subtitle": "Area of improvement yang menunggu keputusan Anda.",
+      "refresh": "Muat ulang",
+      "review": "Tinjau",
+      "empty": "Tidak ada yang menunggu persetujuan Anda.",
+      "loadFailed": "Gagal memuat daftar persetujuan",
+      "approved": "AOI disetujui.",
+      "rejected": "AOI ditolak.",
+      "decisionFailed": "Gagal menyimpan keputusan"
+    },
+    "detail": {
+      "title": "Tinjau AOI",
+      "assignmentLetter": "Surat tugas",
+      "submittedAt": "Diajukan",
+      "note": "Catatan",
+      "noteHelp": "Wajib untuk menolak, opsional untuk menyetujui.",
+      "approve": "Setujui",
+      "reject": "Tolak",
+      "cannotDecide": "Anda tidak dapat memutuskan AOI ini."
+    },
+    "finding": {
+      "riskEvent": "Kejadian risiko",
+      "riskLevel": "Tingkat risiko",
+      "cause": "Penyebab",
+      "criteria": "Kriteria",
+      "impact": "Dampak",
+      "mitigationPlanOption": "Opsi rencana mitigasi",
+      "recommendations": "Rekomendasi",
+      "auditeeResponse": "Tanggapan auditee",
+      "rootCause": "Akar masalah",
+      "actionPlans": "Rencana aksi",
+      "targetDate": "Target penyelesaian",
+      "pic": "PIC",
+      "finalApprover": "Final Approver",
+      "evidence": "Bukti",
+      "approvedLhaLocked": "Laporan ini sudah disetujui; temuannya tidak disinkronkan lagi.",
+      "keptUnapproved": "{count} temuan kertas kerja tanpa AOI yang disetujui tetap dipertahankan; mohon ditinjau."
     }
   }
 }

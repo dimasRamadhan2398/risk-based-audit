@@ -580,6 +580,64 @@
       "placeholder": "Placeholder"
     }
   },
+  "setupChecklist": {
+    "title": "Set up AuditSphere",
+    "subtitle": "Complete these steps to get your team ready to audit.",
+    "progress": "{done} of {total} steps done",
+    "hide": "Hide checklist",
+    "show": "Show checklist",
+    "done": "Done",
+    "waitingFor": "Complete \"{step}\" first",
+    "couldNotCheck": "Couldn't check this step",
+    "retry": "Try again",
+    "steps": {
+      "company": {
+        "title": "Check your company profile",
+        "description": "Your organization’s data and audit work are linked to this company.",
+        "action": "Review company"
+      },
+      "jobRoles": {
+        "title": "Create job roles",
+        "description": "Job roles describe each employee’s position and can set their default access.",
+        "action": "Add job roles"
+      },
+      "departments": {
+        "title": "Create departments",
+        "description": "Departments show how your organization is structured and where employees work.",
+        "action": "Add departments"
+      },
+      "employees": {
+        "title": "Add employees",
+        "description": "Employee records let you assign people to departments and audit work.",
+        "action": "Add employees"
+      },
+      "logins": {
+        "title": "Give your team login accounts",
+        "description": "Team members need a login account to sign in to AuditSphere.",
+        "action": "Manage logins"
+      },
+      "vmg": {
+        "title": "Set vision, mission and goals",
+        "description": "They keep audit planning aligned with your organization’s direction.",
+        "action": "Set vision and mission"
+      },
+      "charter": {
+        "title": "Add the Audit Charter",
+        "description": "The Audit Charter formally defines the purpose, authority and responsibility of internal audit.",
+        "action": "Add Audit Charter"
+      },
+      "riskProfile": {
+        "title": "Create your first risk profile",
+        "description": "The risk profile helps you decide which areas to audit first.",
+        "action": "Create risk profile"
+      }
+    },
+    "addCompanyFirst": {
+      "title": "Add your company first",
+      "description": "Vision, mission and goals belong to a company, so add one before filling in this form.",
+      "action": "Add company"
+    }
+  },
   "auditExecution": {
     "resetFilter": "Reset",
     "title": "Audit Execution Status",
@@ -4251,9 +4309,9 @@
       "actionEvidence": "Evidence",
       "actionEvidencePlaceholder": "Ex: Revised SOP document, implementation minutes, system screenshot...",
       "pic": "PIC (Manager/Supervisor)",
-      "picPlaceholder": "Select an employee or type PIC name (Manager/Supervisor)...",
+      "picPlaceholder": "Search and select the PIC (Supervisor/Manager)...",
       "finalApprover": "Final Approver (GM/Unit Manager/VP/EVP/Director)",
-      "finalApproverPlaceholder": "Select an employee or type Final Approver name (GM/Unit Manager/VP/EVP/Director)...",
+      "finalApproverPlaceholder": "Search and select the Final Approver (Manager and above)...",
       "updateData": "Update Data",
       "submit": "Submit",
       "stepper": {
@@ -5515,6 +5573,7 @@
     }
   },
   "navigation": {
+    "aoiApprovals": "AOI Approvals",
     "dashboard": "Dashboard",
     "auditCharter": "Audit Charter",
     "riskProfileUniverse": "Risk Profile & Audit Universe",
@@ -6754,6 +6813,18 @@
     }
   },
   "siteGenerator": {
+    "company": {
+      "name": "Company name",
+      "nameTooltip": "The client's own company, added to its master data. The admin can edit it later.",
+      "nameError": "Enter {min} to {max} characters.",
+      "type": "Company status",
+      "typeTooltip": "Where this company sits in the client's group structure.",
+      "types": {
+        "holding": "Holding",
+        "subsidiary": "Subsidiary",
+        "branch": "Branch"
+      }
+    },
     "regionPreset": {
       "label": "Initial regions",
       "tooltip": "Seeds a starting region list into the tenant's Master Data (region_preset). Tenant admins can change it afterwards.",
@@ -7670,6 +7741,107 @@
       "executiveSummaryReport": "Executive summary report",
       "assignmentLetter": "Assignment letter document",
       "workingPaper": "Working paper"
+    }
+  },
+  "aoiApproval": {
+    "columns": {
+      "status": "Approval Status"
+    },
+    "status": {
+      "DRAFT": "Draft",
+      "PENDING_APPROVAL": "Pending approval",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "locked": "Locked while waiting for approval.",
+    "rejectionNote": "Rejection note",
+    "assignee": {
+      "empty": "No active employee holds an eligible position.",
+      "reselect": "Saved value \"{name}\" does not match an eligible employee. Please select again."
+    },
+    "submit": {
+      "action": "Submit for approval",
+      "confirmTitle": "Submit this AOI for approval?",
+      "confirmBody": "It will be sent to {name} and cannot be edited until it is decided.",
+      "approverRequiredTitle": "Final Approver required",
+      "approverRequired": "Edit the AOI and select the Final Approver from the list first.",
+      "done": "AOI submitted for approval.",
+      "failed": "Failed to submit the AOI"
+    },
+    "confirm": {
+      "editApprovedTitle": "This AOI is already approved",
+      "editApprovedBody": "Changing it or its evidence returns it to Draft, and it must be approved again.",
+      "editApprovedLabel": "Edit anyway",
+      "approveTitle": "Approve this AOI?",
+      "approveBody": "Approved AOIs are used in the Audit Result Report.",
+      "rejectTitle": "Reject this AOI?",
+      "rejectBody": "It goes back to the auditor together with your note."
+    },
+    "evidence": {
+      "kind": {
+        "condition": "Finding evidence",
+        "action": "Action plan evidence"
+      },
+      "add": "Add file",
+      "hint": "PDF, Office, CSV, TXT, image or ZIP, up to 10 MB each. Uploaded when you save.",
+      "none": "No files yet.",
+      "notUploadedYet": "Not uploaded yet",
+      "download": "Download {name}",
+      "delete": "Delete {name}",
+      "removePending": "Remove {name}",
+      "deleteConfirm": "Delete the file \"{name}\" permanently?",
+      "deleteFailed": "Failed to delete the file",
+      "downloadFailed": "Failed to download the file",
+      "uploadFailed": "Upload failed",
+      "missingId": "The server did not return the AOI id.",
+      "partialTitle": "AOI saved, but {count} file(s) failed to upload",
+      "rejectedTitle": "Some files were not added",
+      "problem": {
+        "type": "file type not allowed",
+        "size": "larger than 10 MB",
+        "empty": "the file is empty"
+      },
+      "legacy": "Previously entered text",
+      "legacyFileName": "Previously recorded file name (no file was stored): {name}"
+    },
+    "inbox": {
+      "title": "AOI Approvals",
+      "subtitle": "Areas of improvement waiting for your decision.",
+      "refresh": "Refresh",
+      "review": "Review",
+      "empty": "Nothing is waiting for your approval.",
+      "loadFailed": "Failed to load pending approvals",
+      "approved": "AOI approved.",
+      "rejected": "AOI rejected.",
+      "decisionFailed": "Failed to record the decision"
+    },
+    "detail": {
+      "title": "Review AOI",
+      "assignmentLetter": "Assignment letter",
+      "submittedAt": "Submitted",
+      "note": "Note",
+      "noteHelp": "Required to reject, optional to approve.",
+      "approve": "Approve",
+      "reject": "Reject",
+      "cannotDecide": "You cannot decide on this AOI."
+    },
+    "finding": {
+      "riskEvent": "Risk event",
+      "riskLevel": "Risk level",
+      "cause": "Cause",
+      "criteria": "Criteria",
+      "impact": "Impact",
+      "mitigationPlanOption": "Mitigation plan option",
+      "recommendations": "Recommendations",
+      "auditeeResponse": "Auditee response",
+      "rootCause": "Root cause",
+      "actionPlans": "Action plan",
+      "targetDate": "Target date",
+      "pic": "PIC",
+      "finalApprover": "Final Approver",
+      "evidence": "Evidence",
+      "approvedLhaLocked": "This report is approved; its findings are no longer synced.",
+      "keptUnapproved": "{count} working paper finding(s) without an approved AOI were kept; please review them."
     }
   }
 }
