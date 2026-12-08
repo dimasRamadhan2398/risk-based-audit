@@ -41,6 +41,9 @@
         </div>
       </div>
 
+    <!-- First-run setup checklist (ADMIN only; hides itself once every step is done) -->
+    <SetupChecklistCard v-if="isAdmin" />
+
     <!-- Main Metrics Cards Section (First Row) -->
     <div class="grid grid-cols-1 gap-4 sm:gap-6 sm:grid-cols-2 lg:grid-cols-4">
       <!-- Card 1: Total Risks -->
@@ -1164,6 +1167,7 @@
 import { ref, computed, onMounted, watch } from "vue";
 import AuditorDashboard from "~/components/dashboard/AuditorDashboard.vue";
 import AuditeeDashboard from "~/components/dashboard/AuditeeDashboard.vue";
+import SetupChecklistCard from "~/components/dashboard/SetupChecklistCard.vue";
 import { useRbac } from "~/composables/useRbac";
 import { Line, Scatter } from "vue-chartjs";
 import {
