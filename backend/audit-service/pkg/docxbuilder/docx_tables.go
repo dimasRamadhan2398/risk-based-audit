@@ -114,7 +114,12 @@ func rootCauseTable(findingText string, items []models.RootCauseItem) string {
 	for _, cat := range rootCauseCategories {
 		found := false
 		for i, it := range items {
-			if !used[i] && strings.EqualFold(strings.TrimSpace(it.Method), cat) {
+			method := strings.TrimSpace(it.Method)
+			// the working paper form saves the English "External"
+			if strings.EqualFold(method, "External") {
+				method = "Eksternal"
+			}
+			if !used[i] && strings.EqualFold(method, cat) {
 				used[i] = true
 				found = true
 				rows = append(rows, row{cat, it.W1, it.W2, it.W3})
@@ -184,13 +189,43 @@ func actionPlanTable(plans []models.FindingActionPlan) string {
 	return sb.String()
 }
 
-// findingTables renders the BAB V block of one finding after its title line.
+// findingTables renders the block of one finding after its title line: the
+// detail table, then the root cause and action plan tables when they have data.
 func findingTables(f models.AuditReportFinding) string {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf(`<w:p><w:r><w:t xml:space="preserve">Kategori Temuan: %s</w:t></w:r></w:p>`, xmlEsc(CategoryLabelID(f.Category))))
-	sb.WriteString(`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Root Cause</w:t></w:r></w:p>`)
-	sb.WriteString(rootCauseTable(f.Title, f.RootCause))
-	sb.WriteString(`<w:p><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Rencana Aksi (Setelah disepakati dengan auditi) / Rencana Tindak Lanjut</w:t></w:r></w:p>`)
-	sb.WriteString(actionPlanTable(effectiveActionPlans(f)))
+	category := ""
+	if strings.TrimSpace(f.Category) != "" {
+		category = CategoryLabelID(f.Category)
+		sb.WriteString(fmt.Sprintf(`<w:p><w:r><w:t xml:space="preserve">Kategori Temuan: %s</w:t></w:r></w:p>`, xmlEsc(category)))
+	}
+	sb.WriteString(fieldTable([][2]string{
+		{"Judul / Kondisi", f.Title},
+		{"Kategori", category},
+		{"Kriteria", f.Criteria},
+		{"Peristiwa Risiko", f.RiskEvent},
+		{"Penyebab", f.Cause},
+		{"Dampak", f.Impact},
+		{"Tingkat Risiko", f.RiskLevel},
+		{"Opsi Mitigasi", f.MitigationPlanOption},
+		{"Rekomendasi", strings.Join(f.Recommendations, "\n")},
+		{"Tanggapan Auditi", f.AuditeeResponse},
+		{"Sumber", f.Source},
+	}))
+
+	for _, it := range f.RootCause {
+		if !blank(it.W1, it.W2, it.W3) {
+			sb.WriteString(subHeadingPara("Root Cause"))
+			sb.WriteString(rootCauseTable(f.Title, f.RootCause))
+			break
+		}
+	}
+
+	for _, p := range effectiveActionPlans(f) {
+		if !blank(p.Action, p.TargetDate, p.PIC, p.FinalApprover, p.Evidence) {
+			sb.WriteString(subHeadingPara("Rencana Aksi (Setelah disepakati dengan auditi) / Rencana Tindak Lanjut"))
+			sb.WriteString(actionPlanTable(effectiveActionPlans(f)))
+			break
+		}
+	}
 	return sb.String()
 }

@@ -2,6 +2,7 @@ package models
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -164,22 +165,34 @@ func (a *AssignmentLetter) AfterFind(tx *gorm.DB) error {
 }
 
 // FindAssignmentLetter looks a letter up by letter number, or by id when ref
-// is a UUID. Working papers and fieldwork store either form.
+// is a UUID. Working papers and fieldwork store either form. A failed query
+// reads as not found; use LookupAssignmentLetter to tell the two apart.
 func FindAssignmentLetter(tx *gorm.DB, ref string) (*AssignmentLetter, bool) {
+	letter, err := LookupAssignmentLetter(tx, ref)
+	return letter, err == nil && letter != nil
+}
+
+// LookupAssignmentLetter is FindAssignmentLetter that reports database errors.
+// A letter that does not exist is (nil, nil).
+func LookupAssignmentLetter(tx *gorm.DB, ref string) (*AssignmentLetter, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
-		return nil, false
+		return nil, nil
 	}
 	var letter AssignmentLetter
-	if err := tx.Where("letter_number = ?", ref).First(&letter).Error; err == nil {
-		return &letter, true
-	}
-	if _, err := uuid.Parse(ref); err == nil {
-		if err := tx.Where("id = ?", ref).First(&letter).Error; err == nil {
-			return &letter, true
+	err := tx.Where("letter_number = ?", ref).First(&letter).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		if _, parseErr := uuid.Parse(ref); parseErr == nil {
+			err = tx.Where("id = ?", ref).First(&letter).Error
 		}
 	}
-	return nil, false
+	switch {
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
+	}
+	return &letter, nil
 }
 
 var letterYearRe = regexp.MustCompile(`\b((?:19|20|21)\d{2})\b`)

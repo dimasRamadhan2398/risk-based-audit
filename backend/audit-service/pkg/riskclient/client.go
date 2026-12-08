@@ -1,5 +1,5 @@
-// Package riskclient reads the corporate Audit Universe and its yearly scores
-// from this stack's risk-service on behalf of the caller.
+// Package riskclient reads the corporate Audit Universe, its yearly scores and
+// the Corporate Risk Profile from this stack's risk-service on behalf of the caller.
 //
 // risk-service requires a JWT on every /api/v1 route and audit-service has no
 // service account, so each request forwards the caller's own Authorization

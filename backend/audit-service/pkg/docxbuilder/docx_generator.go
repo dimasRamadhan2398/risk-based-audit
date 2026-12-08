@@ -28,20 +28,11 @@ func xmlEsc(s string) string {
 }
 
 // GenerateAuditReportDocx creates a native Microsoft Word (.docx) file for AuditResultReport
-func GenerateAuditReportDocx(
-	report *models.AuditResultReport,
-	st *models.AssignmentLetter,
-	interviews []models.FieldworkInterview,
-	observations []models.FieldworkObservation,
-	fieldworkDocs []models.FieldworkDocument,
-	fieldworkSamples []models.FieldworkSample,
-	wpHeader *models.WorkingPaperHeader,
-	wpRisks []models.WorkingPaperRisk,
-	wpSamples []models.WorkingPaperSample,
-	wpCauses []models.WorkingPaperCause,
-	wpPlans []models.WorkingPaperPlan,
-	importedWPs []models.ImportedWorkingPaper,
-) ([]byte, error) {
+func GenerateAuditReportDocx(data LHAData) ([]byte, error) {
+	report, st := data.Report, data.Letter
+	if report == nil {
+		return nil, fmt.Errorf("docxbuilder: report is required")
+	}
 	buf := new(bytes.Buffer)
 	zw := zip.NewWriter(buf)
 
@@ -180,7 +171,7 @@ func GenerateAuditReportDocx(
 	}
 
 	// 5. Build word/document.xml
-	docXml, err := buildDocumentXML(report, st, interviews, observations, fieldworkDocs, fieldworkSamples, wpHeader, wpRisks, wpSamples, wpCauses, wpPlans, importedWPs, sigItems)
+	docXml, err := buildDocumentXML(data, sigItems)
 	if err != nil {
 		return nil, err
 	}
@@ -214,21 +205,8 @@ func addZipBinary(zw *zip.Writer, filename string, content []byte) error {
 	return err
 }
 
-func buildDocumentXML(
-	report *models.AuditResultReport,
-	st *models.AssignmentLetter,
-	interviews []models.FieldworkInterview,
-	observations []models.FieldworkObservation,
-	fieldworkDocs []models.FieldworkDocument,
-	fieldworkSamples []models.FieldworkSample,
-	wpHeader *models.WorkingPaperHeader,
-	wpRisks []models.WorkingPaperRisk,
-	wpSamples []models.WorkingPaperSample,
-	wpCauses []models.WorkingPaperCause,
-	wpPlans []models.WorkingPaperPlan,
-	importedWPs []models.ImportedWorkingPaper,
-	sigItems []docxSignature,
-) (string, error) {
+func buildDocumentXML(data LHAData, sigItems []docxSignature) (string, error) {
+	report, st := data.Report, data.Letter
 	var body bytes.Buffer
 
 	// No hardcoded company: an unresolved name renders as "-" on the cover
@@ -308,7 +286,7 @@ func buildDocumentXML(
 	// Page Break
 	body.WriteString(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`)
 
-	body.WriteString(buildLHAContent(report, st, wpHeader, wpRisks, wpCauses))
+	body.WriteString(buildLHABody(data))
 
 	// --- PENUTUP & SIGNATURES ---
 	body.WriteString(`<w:p><w:r><w:rPr><w:b/><w:sz w:val="26"/><w:color w:val="003366"/></w:rPr><w:t xml:space="preserve">PENUTUP</w:t></w:r></w:p>`)
@@ -333,6 +311,8 @@ func buildDocumentXML(
 
 	if len(sigItems) > 0 {
 		body.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="9600" w:type="dxa"/><w:tblBorders><w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/><w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/></w:tblBorders><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr>`)
+		// a six column grid so rows of one, two or three signers line up
+		body.WriteString(`<w:tblGrid>` + strings.Repeat(`<w:gridCol w:w="1600"/>`, 6) + `</w:tblGrid>`)
 
 		chunkSize := 3
 		for i := 0; i < len(sigItems); i += chunkSize {
@@ -345,7 +325,7 @@ func buildDocumentXML(
 
 			body.WriteString("<w:tr>")
 			for _, m := range chunk {
-				body.WriteString(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>`, cellWidth))
+				body.WriteString(fmt.Sprintf(`<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/><w:gridSpan w:val="%d"/></w:tcPr>`, cellWidth, 6/len(chunk)))
 
 				// 1. Role
 				body.WriteString(fmt.Sprintf(`<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:b/><w:sz w:val="20"/><w:color w:val="444444"/></w:rPr><w:t xml:space="preserve">%s</w:t></w:r></w:p>`, xmlEsc(m.Role)))
