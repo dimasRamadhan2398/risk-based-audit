@@ -47,7 +47,7 @@ func newDSEnv(t *testing.T) (*gin.Engine, *gorm.DB, *hubCapture) {
 	// Hand-written DDL: AutoMigrate emits gen_random_uuid() defaults that SQLite cannot parse.
 	for _, ddl := range []string{
 		`CREATE TABLE data_source_connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT, host TEXT NOT NULL,
-			port INTEGER, database TEXT, environment TEXT, status TEXT, sync_schedule TEXT, last_sync TEXT,
+			port INTEGER, database TEXT, environment TEXT, status TEXT, sync_schedule TEXT, max_rows_per_sync INTEGER DEFAULT 0, last_sync TEXT,
 			last_synced_at DATETIME, next_sync_at DATETIME, last_error TEXT,
 			ssl BOOLEAN, ssl_mode TEXT, ssl_root_cert TEXT, username TEXT, password TEXT, scopes TEXT, data_mappings TEXT,
 			created_at DATETIME, updated_at DATETIME, deleted_at DATETIME)`,
@@ -612,5 +612,178 @@ func TestDataSourceMappedRecords_RealProfileAndNoFakeFallback(t *testing.T) {
 	samples2 := rec2["sample_records"].([]interface{})
 	if len(samples2) != 0 || rec2["data_hub_unavailable"] != true || int(rec2["total_rows"].(float64)) != 0 {
 		t.Fatalf("expected empty sample_records and data_hub_unavailable=true when offline, got %+v", rec2)
+	}
+}
+
+func TestDataSourceRowLimitAndServerCapacity(t *testing.T) {
+	_, db, hub := newDSEnv(t)
+	var capturedPreviewLimit string
+	var capturedRowLimit string
+	capacityOnline := true
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/v1/pipeline/capacity" {
+			if !capacityOnline {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = w.Write([]byte(`{"detail":"offline"}`))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{
+				"status": "ok",
+				"success": true,
+				"data": {
+					"active_tier": {
+						"tier_id": "standard",
+						"tier_label": "Tier 3",
+						"ram_spec": "16-32 GB RAM",
+						"cpu_spec": "4-8 vCPU",
+						"recommended_max_rows_per_table": 100000,
+						"safe_max_rows_per_table": 500000,
+						"recommended_total_rows_per_sync": 500000,
+						"safe_max_total_rows_per_sync": 1500000
+					},
+					"tiers": [
+						{"tier_id": "starter", "recommended_max_rows_per_table": 5000, "safe_max_rows_per_table": 20000},
+						{"tier_id": "demo", "recommended_max_rows_per_table": 25000, "safe_max_rows_per_table": 100000},
+						{"tier_id": "standard", "recommended_max_rows_per_table": 100000, "safe_max_rows_per_table": 500000},
+						{"tier_id": "prod", "recommended_max_rows_per_table": 500000, "safe_max_rows_per_table": 2000000}
+					]
+				}
+			}`))
+			return
+		}
+		if strings.Contains(req.URL.Path, "/preview/corporate_transactions") {
+			capturedPreviewLimit = req.URL.Query().Get("limit")
+			capturedRowLimit = req.URL.Query().Get("row_limit")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{
+				"success": true,
+				"data": {
+					"tableName": "corporate_transactions",
+					"source_total_rows": 3244,
+					"pulled_rows": 350,
+					"synced_rows": 350,
+					"total_rows": 350,
+					"row_limit": 350,
+					"rows": [{"trx_id": 1, "amount": 500000}]
+				}
+			}`))
+			return
+		}
+		var m map[string]interface{}
+		b, _ := io.ReadAll(req.Body)
+		_ = json.Unmarshal(b, &m)
+		hub.mu.Lock()
+		hub.bodies = append(hub.bodies, m)
+		hub.mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+		out, _ := json.Marshal(map[string]interface{}{"status": "success", "ssl_mode": m["ssl_mode"]})
+		_, _ = w.Write(out)
+	}))
+	defer srv.Close()
+
+	dh := services.NewDataHubClient()
+	dh.BaseURL = srv.URL
+
+	r := gin.New()
+	r.POST("/data-sources", dataSourceCreate(db, dh))
+	r.PUT("/data-sources/:id", dataSourceUpdate(db, dh))
+	r.PUT("/data-sources/:id/mappings", dataSourceUpdateMappings(db, dh))
+	r.GET("/data-sources/mapped-records", dataSourceMappedRecords(db, dh))
+	r.GET("/data-sources/server-capacity", dataSourceServerCapacity(dh))
+
+	// 1. Create with custom maxRowsPerSync persists and forwards max_rows_per_sync to Data Hub
+	w := doJSON(r, "POST", "/data-sources", baseBody(map[string]interface{}{"ssl": false, "maxRowsPerSync": 15000}))
+	if w.Code != http.StatusCreated {
+		t.Fatalf("create with maxRowsPerSync: %d %s", w.Code, w.Body.String())
+	}
+	id := decode(t, w)["data"].(map[string]interface{})["id"].(string)
+	if p := hub.last(t); int(p["max_rows_per_sync"].(float64)) != 15000 {
+		t.Fatalf("expected hub max_rows_per_sync=15000, got %v", p["max_rows_per_sync"])
+	}
+
+	// Negative maxRowsPerSync on update is sanitized to 0 (unlimited)
+	w = doJSON(r, "PUT", "/data-sources/"+id, baseBody(map[string]interface{}{"ssl": false, "maxRowsPerSync": -25}))
+	if w.Code != http.StatusOK {
+		t.Fatalf("update negative limit: %d %s", w.Code, w.Body.String())
+	}
+	var stored models.DataSourceConnection
+	db.First(&stored, "id = ?", id)
+	if stored.MaxRowsPerSync != 0 {
+		t.Fatalf("expected sanitized maxRowsPerSync=0, got %d", stored.MaxRowsPerSync)
+	}
+
+	// 2. PUT /:id/mappings persists per-table rowLimit AND optional connection maxRowsPerSync
+	w = doJSON(r, "PUT", "/data-sources/"+id+"/mappings", map[string]interface{}{
+		"maxRowsPerSync": 25000,
+		"dataMappings": []map[string]interface{}{
+			{
+				"tableName":    "corporate_transactions",
+				"targetScope":  "audit_features",
+				"targetModule": "Annual Audit Plan",
+				"auditField":   "trx_id",
+				"rowLimit":     350,
+				"isActive":     true,
+			},
+		},
+	})
+	if w.Code != http.StatusOK {
+		t.Fatalf("update mappings with rowLimit: %d %s", w.Code, w.Body.String())
+	}
+	db.First(&stored, "id = ?", id)
+	if stored.MaxRowsPerSync != 25000 || len(stored.DataMappings) != 1 || stored.DataMappings[0].RowLimit != 350 {
+		t.Fatalf("expected maxRowsPerSync=25000 and mapping rowLimit=350, got %+v", stored)
+	}
+
+	// 3. GET /mapped-records forwards effective row limit (350) to Data Hub preview
+	req := httptest.NewRequest(http.MethodGet, "/data-sources/mapped-records?target_scope=audit_features&target_module=Annual+Audit+Plan&source_id="+id, nil)
+	wMap := httptest.NewRecorder()
+	r.ServeHTTP(wMap, req)
+	if wMap.Code != http.StatusOK {
+		t.Fatalf("mapped-records: %d %s", wMap.Code, wMap.Body.String())
+	}
+	if capturedPreviewLimit != "350" || capturedRowLimit != "350" {
+		t.Fatalf("expected Data Hub preview limit=350 & row_limit=350, got limit=%q row_limit=%q", capturedPreviewLimit, capturedRowLimit)
+	}
+	rec := decode(t, wMap)["data"].([]interface{})[0].(map[string]interface{})
+	if int(rec["effective_row_limit"].(float64)) != 350 || int(rec["row_limit"].(float64)) != 350 {
+		t.Fatalf("expected effective_row_limit=350 and row_limit=350, got %+v", rec)
+	}
+	if int(rec["source_total_rows"].(float64)) != 3244 || int(rec["pulled_rows"].(float64)) != 350 || int(rec["synced_rows"].(float64)) != 350 {
+		t.Fatalf("expected source_total_rows=3244, pulled_rows=350, synced_rows=350, got %+v", rec)
+	}
+
+	// 4. GET /server-capacity returns Data Hub capacity when online
+	reqCap := httptest.NewRequest(http.MethodGet, "/data-sources/server-capacity", nil)
+	wCap := httptest.NewRecorder()
+	r.ServeHTTP(wCap, reqCap)
+	if wCap.Code != http.StatusOK {
+		t.Fatalf("server-capacity online: %d %s", wCap.Code, wCap.Body.String())
+	}
+	capBody := decode(t, wCap)["data"].(map[string]interface{})
+	if capBody["source"] != "data_hub" || capBody["data_hub_available"] != true {
+		t.Fatalf("expected source=data_hub, got %+v", capBody)
+	}
+	activeTier := capBody["active_tier"].(map[string]interface{})
+	if activeTier["tier_id"] != "standard" {
+		t.Fatalf("expected active tier standard, got %+v", activeTier)
+	}
+
+	// 5. GET /server-capacity gracefully falls back with all 4 tiers when Data Hub is offline
+	capacityOnline = false
+	reqCap2 := httptest.NewRequest(http.MethodGet, "/data-sources/server-capacity", nil)
+	wCap2 := httptest.NewRecorder()
+	r.ServeHTTP(wCap2, reqCap2)
+	if wCap2.Code != http.StatusOK {
+		t.Fatalf("server-capacity fallback: %d %s", wCap2.Code, wCap2.Body.String())
+	}
+	capFallback := decode(t, wCap2)["data"].(map[string]interface{})
+	if capFallback["source"] != "fallback" || capFallback["data_hub_available"] != false {
+		t.Fatalf("expected fallback source when offline, got %+v", capFallback)
+	}
+	tiersList := capFallback["tiers"].([]interface{})
+	if len(tiersList) != 4 {
+		t.Fatalf("expected 4 fallback server tiers, got %d", len(tiersList))
 	}
 }

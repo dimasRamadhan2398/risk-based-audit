@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from core.db import engine, cbs_engine
+from core.hardware import get_server_capacity_summary
 from jobs.queue import enqueue_job, get_job_status
 
 router = APIRouter()
@@ -113,3 +114,14 @@ def pipeline_health():
         pass
 
     return {"status": "ok" if health["datalake_db"] else "degraded", "health": health}
+
+
+@router.get("/capacity")
+def pipeline_capacity():
+    """Return detected server tier, hardware specs, and recommended/safe data pull limits."""
+    summary = get_server_capacity_summary()
+    return {
+        "status": "ok",
+        "success": True,
+        "data": summary,
+    }

@@ -28,6 +28,25 @@ export {
   type TableSchemaSignals,
 } from '~/utils/moduleCompatibility'
 
+export {
+  DEFAULT_SERVER_TIERS,
+  evaluateConnectionSyncCapacity,
+  evaluateTablePullCapacity,
+  formatRowCountId,
+  getQuickLimitPresetsForTier,
+  getServerTierById,
+  normalizeCustomRowLimit,
+  normalizeServerTierSpec,
+  type AggregateSyncCapacityEvaluation,
+  type CapacitySeverity,
+  type ExceedingTableSummary,
+  type RowLimitEvaluation,
+  type RowLimitPreset,
+  type ServerCapacityState,
+  type ServerTierId,
+  type ServerTierSpec,
+} from '~/utils/serverTierCapacity'
+
 export interface DataSourceColumnMeta {
   name: string
   dataType: string

@@ -33,6 +33,7 @@ class SourceRegistration(BaseModel):
     ssl_mode: Optional[str] = None      # disable | require | verify-ca | verify-full (authoritative when set)
     ssl_root_cert: Optional[str] = None # PEM CA for verify-ca/verify-full; empty = system CA pool
     sync_schedule: str = "Manual Only"
+    max_rows_per_sync: Optional[int] = None  # None/0 = unlimited; >0 = max rows pulled per table per sync
     scopes: Optional[List[str]] = None  # ["risk_management","audit_features","qar_features","data_analytics"]
     data_mappings: Optional[list] = None
 
@@ -46,6 +47,8 @@ class SourceRegistration(BaseModel):
         self.ssl_mode = mode
         self.ssl_enabled = mode != "disable"
         self.ssl_root_cert = (self.ssl_root_cert or "").strip() or None
+        if self.max_rows_per_sync is not None and self.max_rows_per_sync <= 0:
+            self.max_rows_per_sync = None
         if self.scopes is None:
             self.scopes = []
         if self.data_mappings is None:
@@ -63,12 +66,16 @@ class IngestRequest(BaseModel):
 def register_source(req: SourceRegistration):
     """Register or update an external data source from Audit Server."""
     with engine.connect() as conn:
+        conn.execute(text("""
+            ALTER TABLE bronze.registered_sources
+            ADD COLUMN IF NOT EXISTS max_rows_per_sync INTEGER DEFAULT NULL;
+        """))
         stored = conn.execute(text("""
             INSERT INTO bronze.registered_sources
                 (source_id, name, source_type, host, port, database_name,
-                 username, password_encrypted, ssl_enabled, ssl_mode, ssl_root_cert, sync_schedule, scopes, data_mappings, updated_at)
+                 username, password_encrypted, ssl_enabled, ssl_mode, ssl_root_cert, sync_schedule, max_rows_per_sync, scopes, data_mappings, updated_at)
             VALUES (:sid, :name, :stype, :host, :port, :db,
-                    :user, :pass, :ssl, :ssl_mode, :ssl_root_cert, :schedule, CAST(:scopes AS jsonb), CAST(:mappings AS jsonb), NOW())
+                    :user, :pass, :ssl, :ssl_mode, :ssl_root_cert, :schedule, :max_rows, CAST(:scopes AS jsonb), CAST(:mappings AS jsonb), NOW())
             ON CONFLICT (source_id) DO UPDATE SET
                 name = EXCLUDED.name,
                 source_type = EXCLUDED.source_type,
@@ -81,10 +88,11 @@ def register_source(req: SourceRegistration):
                 ssl_mode = EXCLUDED.ssl_mode,
                 ssl_root_cert = EXCLUDED.ssl_root_cert,
                 sync_schedule = EXCLUDED.sync_schedule,
+                max_rows_per_sync = EXCLUDED.max_rows_per_sync,
                 scopes = EXCLUDED.scopes,
                 data_mappings = EXCLUDED.data_mappings,
                 updated_at = NOW()
-            RETURNING ssl_mode, ssl_enabled, (ssl_root_cert IS NOT NULL) AS has_root_cert;
+            RETURNING ssl_mode, ssl_enabled, (ssl_root_cert IS NOT NULL) AS has_root_cert, max_rows_per_sync;
         """), {
             "sid": req.source_id,
             "name": req.name,
@@ -98,6 +106,7 @@ def register_source(req: SourceRegistration):
             "ssl_mode": req.ssl_mode,
             "ssl_root_cert": req.ssl_root_cert,
             "schedule": req.sync_schedule,
+            "max_rows": req.max_rows_per_sync,
             "scopes": json.dumps(req.scopes),
             "mappings": json.dumps(req.data_mappings)
         })
@@ -112,6 +121,7 @@ def register_source(req: SourceRegistration):
         "ssl_mode": row.ssl_mode,
         "ssl_enabled": row.ssl_enabled,
         "has_ssl_root_cert": row.has_root_cert,
+        "max_rows_per_sync": row.max_rows_per_sync,
     }
 
 @router.get("")
@@ -248,7 +258,12 @@ def introspect_source_schema(source_id: str):
         raise HTTPException(status_code=500, detail=f"Failed to introspect schema: {str(e)}")
 
 @router.get("/{source_id}/preview/{table_name}")
-def preview_source_table(source_id: str, table_name: str, limit: int = 50):
+def preview_source_table(
+    source_id: str,
+    table_name: str,
+    limit: int = 50,
+    row_limit: Optional[int] = None,
+):
     """Preview stratified sample records and real table profile from client database safely."""
     validate_identifier(table_name)
 
@@ -257,23 +272,72 @@ def preview_source_table(source_id: str, table_name: str, limit: int = 50):
             "SELECT * FROM bronze.registered_sources WHERE source_id = :sid;"
         ), {"sid": source_id}).fetchone()
 
-    if not row:
-        raise HTTPException(status_code=404, detail="Source not registered")
+        if not row:
+            raise HTTPException(status_code=404, detail="Source not registered")
 
-    src = dict(row._mapping)
+        src = dict(row._mapping)
+
+        # Query actual rows already synced into Data Hub Silver for this source table
+        synced_rows = 0
+        try:
+            synced_rows = int(conn.execute(text("""
+                SELECT COUNT(*) FROM silver.external_source_data
+                WHERE source_id = :sid AND table_name = :tbl AND NOT is_deleted;
+            """), {"sid": source_id, "tbl": table_name}).scalar() or 0)
+        except Exception:
+            synced_rows = 0
+
+    # Resolve configured per-table rowLimit if caller did not explicitly pass row_limit
+    effective_row_limit: Optional[int] = None
+    if row_limit is not None and row_limit > 0:
+        effective_row_limit = int(row_limit)
+    else:
+        raw_mappings = src.get("data_mappings") or []
+        mappings = json.loads(raw_mappings) if isinstance(raw_mappings, str) else raw_mappings
+        for m in mappings or []:
+            if not m.get("isActive"):
+                continue
+            if (m.get("tableName") or "").strip().lower() == table_name.strip().lower():
+                raw_lim = m.get("rowLimit") if m.get("rowLimit") is not None else m.get("row_limit")
+                try:
+                    parsed_lim = int(raw_lim) if raw_lim is not None else 0
+                except (TypeError, ValueError):
+                    parsed_lim = 0
+                if parsed_lim > 0:
+                    effective_row_limit = max(effective_row_limit or 0, parsed_lim)
+        if not effective_row_limit:
+            try:
+                src_lim = int(src.get("max_rows_per_sync") or 0)
+                if src_lim > 0:
+                    effective_row_limit = src_lim
+            except (TypeError, ValueError):
+                pass
+
     try:
-        with get_read_only_client_conn(src) as conn:
-            data = profile_client_table(conn, table_name, sample_limit=limit)
+        with get_read_only_client_conn(src) as client_conn:
+            data = profile_client_table(
+                client_conn,
+                table_name,
+                sample_limit=limit,
+                row_limit=effective_row_limit,
+            )
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to preview table {table_name}: {str(e)}")
 
+    data["synced_rows"] = synced_rows
+    data["effective_row_limit"] = effective_row_limit or 0
     return {"success": True, "data": data}
 
 
 @router.get("/{source_id}/profile/{table_name}")
-def get_source_table_profile(source_id: str, table_name: str, limit: int = 50):
+def get_source_table_profile(
+    source_id: str,
+    table_name: str,
+    limit: int = 50,
+    row_limit: Optional[int] = None,
+):
     """Return exact row count, real metric aggregates, dimension breakdown, and stratified sample rows."""
-    return preview_source_table(source_id=source_id, table_name=table_name, limit=limit)
+    return preview_source_table(source_id=source_id, table_name=table_name, limit=limit, row_limit=row_limit)
 
 def notify_ai_engine(source_id: str, source_name: str):
     """Notify AI engine that new data is available in gold.ai_training_pool with authentication."""

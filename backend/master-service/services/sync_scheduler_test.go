@@ -29,7 +29,7 @@ func openSchedulerTestDB(t *testing.T) *gorm.DB {
 	}
 	for _, ddl := range []string{
 		`CREATE TABLE data_source_connections (id TEXT PRIMARY KEY, name TEXT NOT NULL, type TEXT, host TEXT NOT NULL,
-			port INTEGER, database TEXT, environment TEXT, status TEXT, sync_schedule TEXT, last_sync TEXT,
+			port INTEGER, database TEXT, environment TEXT, status TEXT, sync_schedule TEXT, max_rows_per_sync INTEGER DEFAULT 0, last_sync TEXT,
 			last_synced_at DATETIME, next_sync_at DATETIME, last_error TEXT,
 			ssl BOOLEAN, ssl_mode TEXT, ssl_root_cert TEXT, username TEXT, password TEXT, scopes TEXT, data_mappings TEXT,
 			created_at DATETIME, updated_at DATETIME, deleted_at DATETIME)`,

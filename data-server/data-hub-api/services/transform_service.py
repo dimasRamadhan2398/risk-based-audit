@@ -27,24 +27,38 @@ def run_silver_to_gold(engine):
     """Bridge for CBS Silver to Gold transform."""
     return run_silver_to_gold_cbs(engine)
 
-def transform_source_bronze_to_silver(engine, source_id, source_name, table_name, mapping, df=None):
+def transform_source_bronze_to_silver(
+    engine,
+    source_id,
+    source_name,
+    table_name,
+    mapping,
+    df=None,
+    batch_id=None,
+    batch_ids=None,
+    replace_existing=False,
+):
     """Bridge for external source Bronze to Silver transform."""
     return transform_source_bronze_to_silver_external(
         engine=engine,
         source_id=source_id,
         source_name=source_name,
         table_name=table_name,
-        mapping=mapping
+        mapping=mapping,
+        batch_id=batch_id,
+        batch_ids=batch_ids,
+        replace_existing=replace_existing,
     )
 
-def transform_source_silver_to_gold(engine, source_id, source_name, table_name, mapping):
+def transform_source_silver_to_gold(engine, source_id, source_name, table_name, mapping, replace_existing=False):
     """Bridge for external source Silver to Gold transform."""
     return transform_source_silver_to_gold_external(
         engine=engine,
         source_id=source_id,
         source_name=source_name,
         table_name=table_name,
-        mapping=mapping
+        mapping=mapping,
+        replace_existing=replace_existing,
     )
 
 def _trigger_retrain_webhook():

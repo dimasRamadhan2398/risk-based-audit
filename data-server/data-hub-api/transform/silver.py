@@ -334,11 +334,16 @@ def transform_source_bronze_to_silver_external(
     source_name: str,
     table_name: str,
     mapping: dict,
-    batch_id: str = None
+    batch_id: str = None,
+    batch_ids: list = None,
+    replace_existing: bool = False,
 ) -> int:
     """
     Set-based SQL merge of an external bronze table into silver.external_source_data.
     Zero Python loop / iterrows(). Pure database engine set-operation.
+    When `replace_existing=True` (used for bounded row-limit pulls), stale Silver rows
+    for `(source_id, table_name)` are replaced atomically with strictly the newly pulled
+    `batch_ids`, while Bronze remains immutable and append-only.
     """
     candidates = _bronze_candidate_names(source_name, table_name)
     target_bronze_table = candidates[0]
@@ -371,35 +376,50 @@ def transform_source_bronze_to_silver_external(
 
     safe_pk_field = quote_identifier(pk_field)
     source_filter = "AND (b._source_id = :sid OR b._source_id IS NULL)" if "_source_id" in all_cols else ""
-    batch_filter = "AND b._batch_id = :bid" if batch_id else ""
     params = {
         "sid": source_id,
         "sname": source_name,
         "table": table_name,
         "scope": target_scope,
-        "bid": batch_id
     }
+    clean_batch_ids = [str(bid) for bid in (batch_ids or []) if bid]
+    if clean_batch_ids:
+        placeholders = ", ".join(f":bid_{i}" for i in range(len(clean_batch_ids)))
+        for i, bid in enumerate(clean_batch_ids):
+            params[f"bid_{i}"] = bid
+        batch_filter = f"AND b._batch_id::TEXT IN ({placeholders})"
+    elif batch_id:
+        params["bid"] = str(batch_id)
+        batch_filter = "AND b._batch_id::TEXT = :bid"
+    else:
+        batch_filter = ""
 
-    # Set-based SQL upsert
+    # Set-based SQL upsert (DISTINCT ON avoids duplicate PK conflicts across multiple Bronze loads)
     query = text(f"""
         INSERT INTO silver.external_source_data (
             source_id, source_name, table_name, record_data, dedup_key,
             target_scope, record_hash, batch_id, is_deleted, deleted_detected_at, validated_at
         )
-        SELECT
+        SELECT DISTINCT ON (dedup_key_calc)
             :sid,
             :sname,
             :table,
             to_jsonb(b) - '_load_id' - '_source_id' - '_source' - '_loaded_at' - '_row_hash' - '_op' - '_batch_id',
-            COALESCE(NULLIF(b.{safe_pk_field}::TEXT, ''), COALESCE(b._row_hash, MD5(ROW(b.*)::TEXT))),
+            dedup_key_calc,
             :scope,
             COALESCE(b._row_hash, MD5(ROW(b.*)::TEXT)),
             b._batch_id,
             CASE WHEN b._op = 'D' THEN TRUE ELSE FALSE END,
             CASE WHEN b._op = 'D' THEN NOW() ELSE NULL END,
             NOW()
-        FROM bronze.{quote_identifier(target_bronze_table)} b
-        WHERE TRUE {source_filter} {batch_filter}
+        FROM (
+            SELECT
+                b.*,
+                COALESCE(NULLIF(b.{safe_pk_field}::TEXT, ''), COALESCE(b._row_hash, MD5(ROW(b.*)::TEXT))) AS dedup_key_calc
+            FROM bronze.{quote_identifier(target_bronze_table)} b
+            WHERE TRUE {source_filter} {batch_filter}
+        ) b
+        ORDER BY dedup_key_calc, b._loaded_at DESC
         ON CONFLICT (source_id, table_name, dedup_key)
         DO UPDATE SET
             record_data = EXCLUDED.record_data,
@@ -414,8 +434,13 @@ def transform_source_bronze_to_silver_external(
     """)
 
     with engine.begin() as conn:
+        if replace_existing:
+            conn.execute(text("""
+                DELETE FROM silver.external_source_data
+                WHERE source_id = :sid AND table_name = :table;
+            """), {"sid": source_id, "table": table_name})
         r = conn.execute(query, params)
         rowcount = r.rowcount
 
-    print(f"[Transform:Silver] External {source_name}.{table_name} → Silver: {rowcount} records upserted.")
+    print(f"[Transform:Silver] External {source_name}.{table_name} → Silver: {rowcount} records upserted (replace={replace_existing}).")
     return rowcount

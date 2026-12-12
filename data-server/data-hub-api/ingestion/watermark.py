@@ -19,6 +19,16 @@ def get_table_watermark(source_id: str, table_name: str) -> Tuple[Optional[str],
             return row[0], row[1]
         return None, None
 
+
+def reset_table_watermark(source_id: str, table_name: str):
+    """Clear watermark checkpoint for a specific source table (used when row_limit is active or changed)."""
+    with engine.connect() as conn:
+        conn.execute(text("""
+            DELETE FROM ops.sync_watermarks
+            WHERE source_id = :sid AND table_name = :tbl;
+        """), {"sid": source_id, "tbl": table_name})
+        conn.commit()
+
 def commit_table_watermark(source_id: str, table_name: str, wm_column: str,
                            new_wm_val: Optional[str], new_pk_val: Optional[str],
                            synced_count: int, replace_total: bool = False):

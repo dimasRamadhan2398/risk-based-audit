@@ -24,6 +24,9 @@ export interface TableDimensionSummary {
 
 export interface TableProfileMeta {
   table_name?: string
+  source_total_rows?: number
+  pulled_rows?: number
+  row_limit?: number
   total_rows?: number
   flagged_rows?: number
   has_numeric_measure?: boolean
@@ -45,6 +48,11 @@ export interface MappedRecordInput {
   target_module: string
   audit_field: string
   total_rows?: number
+  source_total_rows?: number
+  pulled_rows?: number
+  synced_rows?: number
+  row_limit?: number
+  effective_row_limit?: number
   profile?: TableProfileMeta
   data_hub_unavailable?: boolean
   anomaly_rules?: string[]

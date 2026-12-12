@@ -235,6 +235,30 @@ func (c *DataHubClient) PreviewSourceTable(sourceID string, tableName string) (m
 	return c.getWithResponse(fmt.Sprintf("/api/v1/sources/%s/preview/%s", sourceID, tableName))
 }
 
+// PreviewSourceTableWithLimit fetches sample rows and table profile from source DB via Data Hub
+// with an explicit preview row cap and optional per-table bounded row_limit.
+func (c *DataHubClient) PreviewSourceTableWithLimit(sourceID string, tableName string, limit int, rowLimit ...int) (map[string]interface{}, error) {
+	effectiveRowLimit := 0
+	if len(rowLimit) > 0 && rowLimit[0] > 0 {
+		effectiveRowLimit = rowLimit[0]
+	}
+	if limit > 0 && effectiveRowLimit > 0 {
+		return c.getWithResponse(fmt.Sprintf("/api/v1/sources/%s/preview/%s?limit=%d&row_limit=%d", sourceID, tableName, limit, effectiveRowLimit))
+	}
+	if limit > 0 {
+		return c.getWithResponse(fmt.Sprintf("/api/v1/sources/%s/preview/%s?limit=%d", sourceID, tableName, limit))
+	}
+	if effectiveRowLimit > 0 {
+		return c.getWithResponse(fmt.Sprintf("/api/v1/sources/%s/preview/%s?row_limit=%d", sourceID, tableName, effectiveRowLimit))
+	}
+	return c.PreviewSourceTable(sourceID, tableName)
+}
+
+// GetPipelineCapacity returns detected Data Server hardware tier and recommended/safe data pull limits
+func (c *DataHubClient) GetPipelineCapacity() (map[string]interface{}, error) {
+	return c.getWithResponse("/api/v1/pipeline/capacity")
+}
+
 // ProfileSourceTable fetches exact row count, metric aggregates, dimension breakdown, and stratified samples via Data Hub
 func (c *DataHubClient) ProfileSourceTable(sourceID string, tableName string) (map[string]interface{}, error) {
 	return c.getWithResponse(fmt.Sprintf("/api/v1/sources/%s/profile/%s", sourceID, tableName))

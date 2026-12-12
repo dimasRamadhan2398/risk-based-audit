@@ -45,6 +45,7 @@ type TableDataMapping struct {
 	WatermarkColumn  string              `json:"watermarkColumn,omitempty"`
 	SoftDeleteColumn string              `json:"softDeleteColumn,omitempty"` // "" = none
 	SyncInterval     string              `json:"syncInterval"`               // "Every 15 mins", "Hourly", "Daily", "Manual Only"
+	RowLimit         int                 `json:"rowLimit,omitempty"`         // 0 = follow connection maxRowsPerSync / unlimited; >0 = custom row cap for this table
 	AnomalyRules     []string            `json:"anomalyRules,omitempty"`     // e.g. ["Threshold Breach (>100M)", "Weekend Transaction"]
 	CustomRules      []CustomAnomalyRule `json:"customRules,omitempty"`      // User-defined anomaly rules for AI model training
 	IsActive         bool                `json:"isActive"`
@@ -55,16 +56,17 @@ type TableDataMapping struct {
 // PEM CA bundle for the verify modes; a CA certificate is public, so it is stored unencrypted.
 // Rows created before ssl_mode existed are backfilled by cmd/migrate.go.
 type DataSourceConnection struct {
-	ID           uuid.UUID          `gorm:"type:uuid;primary_key;default:gen_random_uuid()" json:"id"`
-	Name         string             `gorm:"type:varchar(255);not null" json:"name"`
-	Type         string             `gorm:"type:varchar(50);not null;default:'postgres'" json:"type"`
-	Host         string             `gorm:"type:varchar(255);not null" json:"host"`
-	Port         int                `gorm:"type:int;not null;default:5432" json:"port"`
-	Database     string             `gorm:"type:varchar(255);not null" json:"database"`
-	Environment  string             `gorm:"type:varchar(50);default:'Production'" json:"environment"`
-	Status       string             `gorm:"type:varchar(50);default:'Connected'" json:"status"`
-	SyncSchedule string             `gorm:"type:varchar(100);default:'Hourly'" json:"syncSchedule"`
-	LastSync     string             `gorm:"type:varchar(100)" json:"lastSync"`
+	ID             uuid.UUID          `gorm:"type:uuid;primary_key;default:gen_random_uuid()" json:"id"`
+	Name           string             `gorm:"type:varchar(255);not null" json:"name"`
+	Type           string             `gorm:"type:varchar(50);not null;default:'postgres'" json:"type"`
+	Host           string             `gorm:"type:varchar(255);not null" json:"host"`
+	Port           int                `gorm:"type:int;not null;default:5432" json:"port"`
+	Database       string             `gorm:"type:varchar(255);not null" json:"database"`
+	Environment    string             `gorm:"type:varchar(50);default:'Production'" json:"environment"`
+	Status         string             `gorm:"type:varchar(50);default:'Connected'" json:"status"`
+	SyncSchedule   string             `gorm:"type:varchar(100);default:'Hourly'" json:"syncSchedule"`
+	MaxRowsPerSync int                `gorm:"type:int;default:0" json:"maxRowsPerSync"`
+	LastSync       string             `gorm:"type:varchar(100)" json:"lastSync"`
 	LastSyncedAt *time.Time         `json:"lastSyncedAt,omitempty"`
 	NextSyncAt   *time.Time         `json:"nextSyncAt,omitempty"`
 	LastError    string             `gorm:"type:text" json:"lastError,omitempty"`
@@ -156,12 +158,21 @@ func ResolveCanonicalEntity(tableName, targetModule, current string) string {
 	}
 }
 
+// NormalizeRowLimit sanitizes custom pull limits (negative -> 0 meaning unlimited / default).
+func NormalizeRowLimit(limit int) int {
+	if limit <= 0 {
+		return 0
+	}
+	return limit
+}
+
 // ApplyAutoMappingDefaults fills missing canonicalEntity and syncInterval values
 // on each TableDataMapping so Data Hub always receives complete pipeline metadata.
 func ApplyAutoMappingDefaults(mappings []TableDataMapping, defaultSchedule string) []TableDataMapping {
 	normalizedSchedule := NormalizeSyncSchedule(defaultSchedule)
 	for i := range mappings {
 		mappings[i].CanonicalEntity = ResolveCanonicalEntity(mappings[i].TableName, mappings[i].TargetModule, mappings[i].CanonicalEntity)
+		mappings[i].RowLimit = NormalizeRowLimit(mappings[i].RowLimit)
 		if strings.TrimSpace(mappings[i].SyncInterval) == "" {
 			mappings[i].SyncInterval = normalizedSchedule
 		} else {

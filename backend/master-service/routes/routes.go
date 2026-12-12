@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -709,6 +710,8 @@ func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegist
 			c.JSON(http.StatusOK, gin.H{"success": true, "data": logs})
 		})
 
+		ds.GET("/server-capacity", dataSourceServerCapacity(dhClient))
+
 		ds.GET("/:id", func(c *gin.Context) {
 			id, err := uuid.Parse(c.Param("id"))
 			if err != nil {
@@ -868,7 +871,19 @@ func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegist
 		ds.GET("/:id/preview/:tableName", func(c *gin.Context) {
 			id, err := uuid.Parse(c.Param("id"))
 			if err == nil {
-				prevRes, prevErr := dhClient.PreviewSourceTable(id.String(), c.Param("tableName"))
+				previewLimit := 0
+				if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+					if parsed, convErr := strconv.Atoi(rawLimit); convErr == nil && parsed > 0 {
+						previewLimit = parsed
+					}
+				}
+				rowLimit := 0
+				if rawRowLimit := strings.TrimSpace(c.Query("row_limit")); rawRowLimit != "" {
+					if parsed, convErr := strconv.Atoi(rawRowLimit); convErr == nil && parsed > 0 {
+						rowLimit = parsed
+					}
+				}
+				prevRes, prevErr := dhClient.PreviewSourceTableWithLimit(id.String(), c.Param("tableName"), previewLimit, rowLimit)
 				if prevErr == nil && prevRes != nil {
 					c.JSON(http.StatusOK, prevRes)
 					return

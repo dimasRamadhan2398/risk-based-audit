@@ -29,20 +29,21 @@ func BuildDataHubPayload(conn *models.DataSourceConnection) map[string]interface
 		mappings = []models.TableDataMapping{}
 	}
 	return map[string]interface{}{
-		"source_id":     conn.ID.String(),
-		"name":          conn.Name,
-		"source_type":   conn.Type,
-		"host":          conn.Host,
-		"port":          conn.Port,
-		"database_name": conn.Database,
-		"username":      conn.Username,
-		"password":      conn.Password,
-		"ssl_enabled":   conn.SSL,
-		"ssl_mode":      conn.SSLMode,
-		"ssl_root_cert": conn.SSLRootCert,
-		"sync_schedule": schedule,
-		"scopes":        scopes,
-		"data_mappings": mappings,
+		"source_id":         conn.ID.String(),
+		"name":              conn.Name,
+		"source_type":       conn.Type,
+		"host":              conn.Host,
+		"port":              conn.Port,
+		"database_name":     conn.Database,
+		"username":          conn.Username,
+		"password":          conn.Password,
+		"ssl_enabled":       conn.SSL,
+		"ssl_mode":          conn.SSLMode,
+		"ssl_root_cert":     conn.SSLRootCert,
+		"sync_schedule":     schedule,
+		"max_rows_per_sync": models.NormalizeRowLimit(conn.MaxRowsPerSync),
+		"scopes":            scopes,
+		"data_mappings":     mappings,
 	}
 }
 
@@ -98,6 +99,11 @@ func EnsureDataSourceSyncColumns(db *gorm.DB) error {
 	if !db.Migrator().HasColumn(&models.DataSourceConnection{}, "next_sync_at") {
 		if err := db.Migrator().AddColumn(&models.DataSourceConnection{}, "NextSyncAt"); err != nil {
 			return fmt.Errorf("add next_sync_at column: %w", err)
+		}
+	}
+	if !db.Migrator().HasColumn(&models.DataSourceConnection{}, "max_rows_per_sync") {
+		if err := db.Migrator().AddColumn(&models.DataSourceConnection{}, "MaxRowsPerSync"); err != nil {
+			return fmt.Errorf("add max_rows_per_sync column: %w", err)
 		}
 	}
 

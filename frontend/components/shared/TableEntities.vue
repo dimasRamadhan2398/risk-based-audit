@@ -2,9 +2,10 @@
   <div class="w-full min-w-0 space-y-4">
     <!-- Table Container using Nuxt UI UTable -->
     <div
-      class="bg-transparent rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm w-full"
+      class="bg-transparent w-full"
       :class="[
-        isScrollable ? 'overflow-x-auto' : 'overflow-x-hidden'
+        isScrollable ? 'overflow-x-auto' : 'overflow-x-hidden',
+        bare ? '' : 'rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm'
       ]"
     >
       <UTable
@@ -13,6 +14,7 @@
         :get-row-id="resolveRowId"
         :loading="loading"
         :ui="mergedUi"
+        :meta="{ class: { tr: (row: any) => rowClass?.(row.original) ?? '' } }"
         :class="[
           'w-full',
           isScrollable
@@ -168,6 +170,9 @@ const props = withDefaults(
     tableLayout?: 'fixed' | 'auto'
     minWidth?: string
     tableClass?: string
+    /** Optional class for each body row, e.g. a colored edge. Receives the row's data. */
+    rowClass?: (row: any) => string | undefined
+    bare?: boolean
   }>(),
   {
     data: () => [],
@@ -189,7 +194,8 @@ const props = withDefaults(
     allowHorizontalScroll: undefined,
     tableLayout: undefined,
     minWidth: undefined,
-    tableClass: ''
+    tableClass: '',
+    bare: false
   }
 )
 

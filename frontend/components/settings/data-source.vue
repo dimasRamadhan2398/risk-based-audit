@@ -36,6 +36,154 @@
         </div>
       </template>
 
+      <!-- Server Tier & Recommended Row Pull Capacity Banner -->
+      <div class="mb-5 p-4 rounded-2xl border border-primary-200/80 dark:border-primary-900/50 bg-gradient-to-br from-primary-50/70 via-white to-gray-50/80 dark:from-primary-950/30 dark:via-slate-900 dark:to-slate-900/80 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <UIcon name="i-lucide-cpu" class="w-4.5 h-4.5 text-primary-600 dark:text-primary-400" />
+              <h4 class="text-sm font-bold text-gray-900 dark:text-white">
+                Kapasitas Tier Server &amp; Rekomendasi Penarikan Data
+              </h4>
+              <UBadge color="primary" variant="subtle" size="sm" class="font-semibold">
+                {{ activeServerTier.tierLabel }}
+              </UBadge>
+              <UBadge color="neutral" variant="outline" size="xs" class="font-mono">
+                {{ activeServerTier.ramSpec }} • {{ activeServerTier.cpuSpec }}
+              </UBadge>
+              <UBadge
+                v-if="isTierManualOverride"
+                color="warning"
+                variant="subtle"
+                size="xs"
+              >
+                Simulasi Tier
+              </UBadge>
+              <UBadge
+                v-else-if="serverCapacitySource === 'data_hub'"
+                color="success"
+                variant="subtle"
+                size="xs"
+              >
+                {{ detectedHardwareLabel ? `Terdeteksi (${detectedHardwareLabel})` : 'Terdeteksi Data Hub' }}
+              </UBadge>
+            </div>
+            <p class="text-xs text-gray-600 dark:text-gray-400">
+              {{ activeServerTier.description }} Batasi jumlah baris yang ditarik sesuai tier server agar AuditSphere tetap responsif dan optimal.
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2 flex-wrap shrink-0">
+            <USelect
+              v-model="selectedServerTierId"
+              :items="serverTierSelectItems"
+              size="sm"
+              class="w-56"
+            />
+            <UButton
+              color="neutral"
+              variant="subtle"
+              size="sm"
+              :icon="showTierGuide ? 'i-lucide-chevron-up' : 'i-lucide-info'"
+              class="rounded-xl font-semibold text-xs"
+              @click="showTierGuide = !showTierGuide"
+            >
+              {{ showTierGuide ? 'Tutup Panduan' : 'Panduan Tier' }}
+            </UButton>
+          </div>
+        </div>
+
+        <!-- Key Recommended Numbers Strip -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900/80 border border-emerald-200/80 dark:border-emerald-900/40">
+            <span class="block text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+              Rekomendasi Optimal / Tabel
+            </span>
+            <span class="text-base font-extrabold font-mono text-gray-900 dark:text-white">
+              {{ formatRowCountId(activeServerTier.recommendedMaxRowsPerTable) }}
+            </span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 ml-1">baris</span>
+          </div>
+          <div class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900/80 border border-amber-200/80 dark:border-amber-900/40">
+            <span class="block text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+              Maksimal Aman / Tabel
+            </span>
+            <span class="text-base font-extrabold font-mono text-gray-900 dark:text-white">
+              {{ formatRowCountId(activeServerTier.safeMaxRowsPerTable) }}
+            </span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 ml-1">baris</span>
+          </div>
+          <div class="px-3.5 py-2.5 rounded-xl bg-white dark:bg-gray-900/80 border border-blue-200/80 dark:border-blue-900/40">
+            <span class="block text-[11px] font-semibold text-blue-700 dark:text-blue-400">
+              Total Aman per Siklus Sync
+            </span>
+            <span class="text-base font-extrabold font-mono text-gray-900 dark:text-white">
+              {{ formatRowCountId(activeServerTier.recommendedTotalRowsPerSync) }}
+            </span>
+            <span class="text-xs text-gray-500 dark:text-gray-400 ml-1">
+              (maks. {{ formatRowCountId(activeServerTier.safeMaxTotalRowsPerSync) }})
+            </span>
+          </div>
+        </div>
+
+        <!-- Collapsible All Server Tiers Comparison Table -->
+        <div
+          v-if="showTierGuide"
+          class="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900"
+        >
+          <table class="w-full text-xs text-left">
+            <thead class="bg-gray-50 dark:bg-gray-800/70 text-gray-600 dark:text-gray-300 font-bold border-b border-gray-200 dark:border-gray-800">
+              <tr>
+                <th class="py-2.5 px-3">Tier Server</th>
+                <th class="py-2.5 px-3">Spesifikasi</th>
+                <th class="py-2.5 px-3 text-right">Optimal / Tabel</th>
+                <th class="py-2.5 px-3 text-right">Maks. Aman / Tabel</th>
+                <th class="py-2.5 px-3 text-right">Total Optimal / Sync</th>
+                <th class="py-2.5 px-3 text-right">Maks. Total / Sync</th>
+                <th class="py-2.5 px-3 text-right">Preview Maks.</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+              <tr
+                v-for="tierItem in serverTiers"
+                :key="tierItem.tierId"
+                class="transition-colors"
+                :class="tierItem.tierId === activeServerTier.tierId
+                  ? 'bg-primary-50/70 dark:bg-primary-950/30 font-semibold'
+                  : 'hover:bg-gray-50/60 dark:hover:bg-gray-800/30'"
+              >
+                <td class="py-2.5 px-3 text-gray-900 dark:text-white">
+                  <div class="flex items-center gap-1.5">
+                    <span>{{ tierItem.tierLabel }}</span>
+                    <UBadge v-if="tierItem.tierId === detectedServerTierId" color="success" variant="subtle" size="xs">
+                      Aktif
+                    </UBadge>
+                  </div>
+                </td>
+                <td class="py-2.5 px-3 font-mono text-gray-600 dark:text-gray-300">
+                  {{ tierItem.ramSpec }} • {{ tierItem.cpuSpec }}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono text-emerald-700 dark:text-emerald-400">
+                  {{ formatRowCountId(tierItem.recommendedMaxRowsPerTable) }}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono text-amber-700 dark:text-amber-400">
+                  {{ formatRowCountId(tierItem.safeMaxRowsPerTable) }}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono text-gray-700 dark:text-gray-200">
+                  {{ formatRowCountId(tierItem.recommendedTotalRowsPerSync) }}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono text-gray-700 dark:text-gray-200">
+                  {{ formatRowCountId(tierItem.safeMaxTotalRowsPerSync) }}
+                </td>
+                <td class="py-2.5 px-3 text-right font-mono text-gray-500 dark:text-gray-400">
+                  {{ formatRowCountId(tierItem.maxPreviewLimit) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Filter Controls -->
       <div class="flex flex-col sm:flex-row items-center justify-between gap-3 mb-6">
         <div class="w-full sm:w-72">
@@ -92,6 +240,34 @@
                   <UBadge color="neutral" variant="outline" size="sm" class="rounded-lg font-mono text-md">
                     {{ conn.environment }}
                   </UBadge>
+                  <UBadge
+                    :color="getConnectionCapacityEval(conn).exceedsSafeCapacity ? 'error' : getConnectionRowLimitSummary(conn).color"
+                    variant="subtle"
+                    size="sm"
+                    class="rounded-lg font-mono text-xs flex items-center gap-1"
+                  >
+                    <UIcon name="i-lucide-gauge" class="w-3 h-3" />
+                    {{ getConnectionRowLimitSummary(conn).label }}
+                  </UBadge>
+                  <UBadge
+                    v-if="getConnectionCapacityEval(conn).exceedsSafeCapacity"
+                    color="error"
+                    variant="solid"
+                    size="sm"
+                    class="rounded-lg font-semibold text-xs flex items-center gap-1"
+                  >
+                    <UIcon name="i-lucide-alert-triangle" class="w-3 h-3" />
+                    Melebihi Kapasitas Tier!
+                  </UBadge>
+                  <UBadge
+                    v-else-if="getConnectionCapacityEval(conn).severity === 'warning' && getActiveMappingsCountForConn(conn) > 0"
+                    color="warning"
+                    variant="subtle"
+                    size="sm"
+                    class="rounded-lg font-semibold text-xs"
+                  >
+                    Di Atas Rekomendasi
+                  </UBadge>
                 </div>
 
                 <div class="flex items-center gap-x-4 gap-y-1 text-md text-gray-500 dark:text-gray-400 flex-wrap">
@@ -120,6 +296,25 @@
                   <UIcon name="i-lucide-alert-circle" class="w-3.5 h-3.5 shrink-0" />
                   {{ conn.lastError }}
                 </p>
+
+                <div
+                  v-if="getConnectionCapacityEval(conn).exceedsSafeCapacity"
+                  class="mt-1.5 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 text-xs text-rose-700 dark:text-rose-300"
+                >
+                  <span class="flex items-center gap-1.5">
+                    <UIcon name="i-lucide-shield-alert" class="w-3.5 h-3.5 shrink-0" />
+                    {{ getConnectionCapacityEval(conn).message }}
+                  </span>
+                  <UButton
+                    size="xs"
+                    color="error"
+                    variant="subtle"
+                    class="rounded-lg font-semibold shrink-0"
+                    @click="openSchemaExplorer(conn)"
+                  >
+                    Atur Batas per Tabel
+                  </UButton>
+                </div>
               </div>
             </div>
 
@@ -468,6 +663,19 @@
             </div>
           </div>
 
+          <!-- Per-Table Pull Limit Guidance Note -->
+          <div class="p-3.5 rounded-xl bg-blue-50/60 dark:bg-blue-950/20 border border-blue-200/80 dark:border-blue-900/50 flex items-start gap-2.5 mt-2">
+            <UIcon name="i-lucide-sliders-horizontal" class="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+            <div class="space-y-0.5 text-xs text-blue-900 dark:text-blue-200">
+              <p class="font-bold">
+                Pembatasan Penarikan Data Diatur Spesifik per Tabel ({{ activeServerTier.tierLabel }})
+              </p>
+              <p class="text-[11px] opacity-90 leading-relaxed">
+                Setelah koneksi disimpan, buka <strong>Schema Explorer</strong> untuk memilih tabel dan mengatur jumlah baris penarikan masing-masing tabel secara independen (rekomendasi optimal {{ activeServerTier.tierLabel }}: ≤ <strong>{{ formatRowCountId(activeServerTier.recommendedMaxRowsPerTable) }} baris/tabel</strong>, maks. aman {{ formatRowCountId(activeServerTier.safeMaxRowsPerTable) }} baris/tabel).
+              </p>
+            </div>
+          </div>
+
           <div class="flex items-center justify-between p-3.5 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-800 mt-2">
             <div class="space-y-0.5">
               <p class="text-md font-bold text-gray-900 dark:text-white">{{ t('settings.dataSource.enableSsl') }}</p>
@@ -556,6 +764,98 @@
               <div class="text-center px-3 py-1.5 rounded-lg bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
                 <span class="block font-bold text-emerald-600 dark:text-emerald-400 text-sm">{{ activeMappingsCount }}</span>
                 <span class="text-gray-500 dark:text-gray-400">{{ t('settings.dataSource.mappedCount') }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Aggregate Per-Table Capacity Meter -->
+          <div class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 space-y-3">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div class="space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <UIcon name="i-lucide-gauge" class="w-4 h-4 text-primary-500" />
+                  <span class="text-xs font-bold text-gray-900 dark:text-white">
+                    Ringkasan Kapasitas Penarikan per Tabel &amp; Rekomendasi Server
+                  </span>
+                  <UBadge color="primary" variant="subtle" size="xs" class="font-semibold">
+                    {{ activeServerTier.tierLabel }} ({{ activeServerTier.ramSpec }} • {{ activeServerTier.cpuSpec }})
+                  </UBadge>
+                </div>
+                <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                  Batas baris diatur langsung pada <strong>masing-masing tabel</strong> di bawah (hanya tabel termapping yang ditarik saat Sync).
+                  Rekomendasi {{ activeServerTier.tierLabel }}:
+                  <strong class="text-gray-800 dark:text-gray-200">≤ {{ formatRowCountId(activeServerTier.recommendedMaxRowsPerTable) }} baris/tabel</strong>
+                  (maks. aman {{ formatRowCountId(activeServerTier.safeMaxRowsPerTable) }} baris/tabel • total optimal {{ formatRowCountId(activeServerTier.recommendedTotalRowsPerSync) }} baris/sync).
+                </p>
+              </div>
+
+              <div class="flex items-center gap-2 shrink-0">
+                <UButton
+                  v-if="schemaCapacityEval.tableCount > 0"
+                  type="button"
+                  size="xs"
+                  color="success"
+                  variant="subtle"
+                  icon="i-lucide-sparkles"
+                  class="rounded-lg font-bold text-[11px]"
+                  @click="applyRecommendedLimitsToSchema"
+                >
+                  Terapkan Rekomendasi ke Semua Tabel
+                </UButton>
+              </div>
+            </div>
+
+            <!-- Aggregate Sync Capacity Meter -->
+            <div v-if="schemaCapacityEval.tableCount > 0" class="space-y-2 pt-2 border-t border-gray-200/80 dark:border-gray-700/60">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs">
+                <span class="font-semibold text-gray-700 dark:text-gray-200">
+                  Total Estimasi Penarikan ({{ schemaCapacityEval.tableCount }} tabel termapping):
+                  <strong class="font-mono text-primary-700 dark:text-primary-300">{{ formatRowCountId(schemaCapacityEval.totalEstimatedRows) }} baris</strong>
+                </span>
+                <span class="font-mono text-[11px] text-gray-500 dark:text-gray-400">
+                  Optimal ≤ {{ formatRowCountId(activeServerTier.recommendedTotalRowsPerSync) }} • Maks. Aman {{ formatRowCountId(activeServerTier.safeMaxTotalRowsPerSync) }} ({{ schemaCapacityEval.utilizationPct }}%)
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-gray-200 dark:bg-gray-700 overflow-hidden">
+                <div
+                  class="h-full rounded-full transition-all duration-300"
+                  :class="schemaCapacityEval.severity === 'critical'
+                    ? 'bg-rose-500'
+                    : schemaCapacityEval.severity === 'warning'
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'"
+                  :style="{ width: `${Math.min(100, Math.max(4, schemaCapacityEval.utilizationPct))}%` }"
+                />
+              </div>
+
+              <div
+                v-if="schemaCapacityEval.severity !== 'optimal'"
+                class="p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                :class="schemaCapacityEval.severity === 'critical'
+                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+                  : 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200'"
+              >
+                <div class="flex items-start gap-2">
+                  <UIcon
+                    :name="schemaCapacityEval.severity === 'critical' ? 'i-lucide-shield-alert' : 'i-lucide-alert-triangle'"
+                    class="w-4 h-4 shrink-0 mt-0.5"
+                  />
+                  <div>
+                    <p class="font-bold">{{ schemaCapacityEval.title }}</p>
+                    <p class="leading-relaxed opacity-90">{{ schemaCapacityEval.message }}</p>
+                  </div>
+                </div>
+                <UButton
+                  type="button"
+                  size="xs"
+                  :color="schemaCapacityEval.severity === 'critical' ? 'error' : 'warning'"
+                  variant="solid"
+                  icon="i-lucide-sparkles"
+                  class="rounded-lg font-bold shrink-0"
+                  @click="applyRecommendedLimitsToSchema"
+                >
+                  Terapkan Batas Rekomendasi
+                </UButton>
               </div>
             </div>
           </div>
@@ -694,6 +994,138 @@
                   <UIcon v-if="col.isPrimary" name="i-lucide-key" class="w-3 h-3 text-amber-500" />
                   {{ col.name }} <span class="text-[9px] text-gray-400">({{ col.dataType }})</span>
                 </span>
+              </div>
+
+              <!-- Unified Per-Table Custom Row Pull Limit (shown once per mapped table) -->
+              <div
+                v-if="getTableMappings(table.tableName).length > 0"
+                class="mt-2 p-3 rounded-xl border space-y-2"
+                :class="getTablePullEval(table).severity === 'critical'
+                  ? 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800'
+                  : getTablePullEval(table).severity === 'warning'
+                    ? 'bg-amber-50/60 dark:bg-amber-950/20 border-amber-300 dark:border-amber-800'
+                    : 'bg-gray-50/80 dark:bg-gray-800/40 border-gray-200 dark:border-gray-700/80'"
+              >
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <label class="text-xs font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                      <UIcon name="i-lucide-sliders-horizontal" class="w-3.5 h-3.5 text-primary-500" />
+                      Batas Penarikan Tabel <code class="font-mono text-primary-700 dark:text-primary-300">{{ table.tableName }}</code>:
+                    </label>
+                    <UInput
+                      :model-value="getTableRowLimit(table.tableName)"
+                      type="number"
+                      min="0"
+                      step="500"
+                      placeholder="0 = Semua Baris"
+                      size="xs"
+                      class="w-36 font-mono text-xs"
+                      @update:model-value="(val) => setTableRowLimit(table.tableName, val)"
+                    />
+                    <UBadge
+                      :color="getTablePullEval(table).severity === 'critical'
+                        ? 'error'
+                        : getTablePullEval(table).severity === 'warning'
+                          ? 'warning'
+                          : 'success'"
+                      variant="subtle"
+                      size="xs"
+                      class="font-semibold text-[10px]"
+                    >
+                      {{ getTablePullEval(table).shortBadge }}
+                    </UBadge>
+                  </div>
+
+                  <div class="flex items-center gap-1 flex-wrap">
+                    <UButton
+                      type="button"
+                      size="xs"
+                      :color="getTableRowLimit(table.tableName) === 0 ? 'primary' : 'neutral'"
+                      :variant="getTableRowLimit(table.tableName) === 0 ? 'solid' : 'ghost'"
+                      class="rounded-md text-[10px] font-semibold"
+                      @click="setTableRowLimit(table.tableName, 0)"
+                    >
+                      Semua ({{ formatRowCountId(table.rowCount) }})
+                    </UButton>
+                    <UButton
+                      v-if="table.rowCount > 500"
+                      type="button"
+                      size="xs"
+                      :color="getTableRowLimit(table.tableName) === 500 ? 'primary' : 'neutral'"
+                      :variant="getTableRowLimit(table.tableName) === 500 ? 'solid' : 'ghost'"
+                      class="rounded-md text-[10px] font-semibold"
+                      @click="setTableRowLimit(table.tableName, 500)"
+                    >
+                      500
+                    </UButton>
+                    <UButton
+                      v-if="table.rowCount > 1000"
+                      type="button"
+                      size="xs"
+                      :color="getTableRowLimit(table.tableName) === 1000 ? 'primary' : 'neutral'"
+                      :variant="getTableRowLimit(table.tableName) === 1000 ? 'solid' : 'ghost'"
+                      class="rounded-md text-[10px] font-semibold"
+                      @click="setTableRowLimit(table.tableName, 1000)"
+                    >
+                      1.000
+                    </UButton>
+                    <UButton
+                      v-if="table.rowCount > 5000"
+                      type="button"
+                      size="xs"
+                      :color="getTableRowLimit(table.tableName) === 5000 ? 'primary' : 'neutral'"
+                      :variant="getTableRowLimit(table.tableName) === 5000 ? 'solid' : 'ghost'"
+                      class="rounded-md text-[10px] font-semibold"
+                      @click="setTableRowLimit(table.tableName, 5000)"
+                    >
+                      5.000
+                    </UButton>
+                    <UButton
+                      v-if="table.rowCount > activeServerTier.recommendedMaxRowsPerTable"
+                      type="button"
+                      size="xs"
+                      :color="getTableRowLimit(table.tableName) === activeServerTier.recommendedMaxRowsPerTable ? 'success' : 'neutral'"
+                      :variant="getTableRowLimit(table.tableName) === activeServerTier.recommendedMaxRowsPerTable ? 'solid' : 'subtle'"
+                      class="rounded-md text-[10px] font-semibold"
+                      @click="setTableRowLimit(table.tableName, activeServerTier.recommendedMaxRowsPerTable)"
+                    >
+                      Rekomendasi ({{ formatRowCountId(activeServerTier.recommendedMaxRowsPerTable) }})
+                    </UButton>
+                  </div>
+                </div>
+
+                <p class="text-[11px] text-gray-600 dark:text-gray-400">
+                  <template v-if="getTableRowLimit(table.tableName) > 0">
+                    Akan ditarik tepat <strong class="font-mono text-gray-900 dark:text-white">{{ formatRowCountId(getTablePullEval(table).estimatedRowsToPull) }}</strong> baris
+                    dari total <strong class="font-mono">{{ formatRowCountId(table.rowCount) }}</strong> baris populasi
+                    (batas custom: {{ formatRowCountId(getTableRowLimit(table.tableName)) }} baris).
+                  </template>
+                  <template v-else>
+                    Menarik seluruh <strong class="font-mono text-gray-900 dark:text-white">{{ formatRowCountId(table.rowCount) }}</strong> baris dari tabel ini (0 = Semua Baris).
+                  </template>
+                </p>
+
+                <!-- Per-Table Over-Capacity Warning -->
+                <div
+                  v-if="getTablePullEval(table).severity === 'critical'"
+                  class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-rose-800 dark:text-rose-200 bg-rose-100/80 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 rounded-lg px-3 py-2"
+                >
+                  <div class="flex items-start gap-2">
+                    <UIcon name="i-lucide-shield-alert" class="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                    <span>{{ getTablePullEval(table).message }}</span>
+                  </div>
+                  <UButton
+                    type="button"
+                    size="xs"
+                    color="error"
+                    variant="solid"
+                    icon="i-lucide-sparkles"
+                    class="rounded-lg font-semibold shrink-0"
+                    @click="setTableRowLimit(table.tableName, activeServerTier.recommendedMaxRowsPerTable)"
+                  >
+                    Gunakan Rekomendasi
+                  </UButton>
+                </div>
               </div>
 
               <!-- Mapping Configuration Form Cards (Multi-mapping per table) -->
@@ -1148,27 +1580,137 @@
           <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary-500 mx-auto" />
           <p class="text-sm font-medium text-gray-500 dark:text-gray-400">{{ t('settings.dataSource.mapping.fetchingRows') }}</p>
         </div>
-        <div v-else-if="previewRows.length > 0 && previewRows[0]" class="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-gray-50 dark:bg-gray-800/80 text-gray-600 dark:text-gray-400 font-semibold border-b border-gray-200 dark:border-gray-800">
-              <tr>
-                <th v-for="col in Object.keys(previewRows[0] || {})" :key="col" class="py-2.5 px-3 font-mono">
-                  {{ col }}
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-gray-100 dark:divide-gray-800/60 font-mono text-gray-700 dark:text-gray-300">
-              <tr v-for="(row, rIdx) in previewRows" :key="rIdx" class="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
-                <td v-for="(val, k) in row" :key="k" class="py-2 px-3 whitespace-nowrap">
-                  <span v-if="val === null" class="text-gray-400 italic">null</span>
-                  <span v-else>{{ val }}</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div v-else-if="previewRows.length > 0 && previewRows[0]" class="space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500 dark:text-gray-400 px-1">
+            <span>
+              Menampilkan <strong class="font-mono text-gray-800 dark:text-gray-200">{{ previewRows.length.toLocaleString('id-ID') }}</strong> baris sampel
+              (batas preview aktif: <strong class="font-mono">{{ formatRowCountId(previewEffectiveLimit) }}</strong> baris).
+            </span>
+            <UBadge color="neutral" variant="subtle" size="xs" class="font-mono">
+              Maks. preview {{ activeServerTier.tierLabel }}: {{ formatRowCountId(activeServerTier.maxPreviewLimit) }} baris
+            </UBadge>
+          </div>
+          <div class="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-gray-50 dark:bg-gray-800/80 text-gray-600 dark:text-gray-400 font-semibold border-b border-gray-200 dark:border-gray-800">
+                <tr>
+                  <th v-for="col in Object.keys(previewRows[0] || {})" :key="col" class="py-2.5 px-3 font-mono">
+                    {{ col }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-gray-100 dark:divide-gray-800/60 font-mono text-gray-700 dark:text-gray-300">
+                <tr v-for="(row, rIdx) in previewRows" :key="rIdx" class="hover:bg-gray-50/50 dark:hover:bg-gray-800/30">
+                  <td v-for="(val, k) in row" :key="k" class="py-2 px-3 whitespace-nowrap">
+                    <span v-if="val === null" class="text-gray-400 italic">null</span>
+                    <span v-else>{{ val }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
         <div v-else class="text-center py-8 text-gray-500 dark:text-gray-400 text-sm">
           {{ t('settings.dataSource.noDataPreview') }}
+        </div>
+      </template>
+    </UModal>
+
+    <!-- Capacity Over-Limit Confirmation Modal (No Native Dialog) -->
+    <UModal
+      v-model:open="isCapacityWarningModalOpen"
+      title="Peringatan: Penarikan Melebihi Kapasitas Tier Server"
+      :description="`Konfigurasi penarikan saat ini melampaui batas aman ${activeServerTier.tierLabel} (${activeServerTier.ramSpec} • ${activeServerTier.cpuSpec}).`"
+      :close="{ color: 'neutral', variant: 'outline', onClick: closeCapacityWarningModal }"
+      dismissible
+      class="w-[calc(100vw-2rem)] sm:w-full sm:max-w-xl"
+      :ui="{
+        content: 'bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-rose-300 dark:border-rose-800 rounded-2xl shadow-2xl overflow-hidden',
+        header: 'px-6 py-5 border-b border-rose-100 dark:border-rose-900/50 pr-14 bg-rose-50/60 dark:bg-rose-950/30',
+        title: 'text-base sm:text-lg font-bold text-rose-700 dark:text-rose-300 leading-snug',
+        description: 'text-xs sm:text-sm text-gray-600 dark:text-gray-300 mt-1 leading-relaxed',
+        body: 'p-4 sm:p-6 space-y-4 bg-white dark:bg-gray-900 max-h-[75vh] overflow-y-auto',
+        overlay: 'bg-gray-900/50 dark:bg-black/80 backdrop-blur-md'
+      }"
+    >
+      <template #body>
+        <div v-if="capacityWarningContext" class="space-y-4">
+          <div class="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-900 dark:text-rose-200 flex items-start gap-2.5">
+            <UIcon name="i-lucide-shield-alert" class="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div class="space-y-1">
+              <p class="font-bold">{{ capacityWarningContext.evaluation.title }}</p>
+              <p class="leading-relaxed">{{ capacityWarningContext.evaluation.message }}</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700">
+              <span class="block text-[10px] text-gray-500 dark:text-gray-400">Estimasi Tarikan</span>
+              <span class="font-mono font-extrabold text-sm text-rose-600 dark:text-rose-400">
+                {{ formatRowCountId(capacityWarningContext.evaluation.totalEstimatedRows) }}
+              </span>
+            </div>
+            <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700">
+              <span class="block text-[10px] text-gray-500 dark:text-gray-400">Rekomendasi Optimal</span>
+              <span class="font-mono font-extrabold text-sm text-emerald-600 dark:text-emerald-400">
+                {{ formatRowCountId(activeServerTier.recommendedMaxRowsPerTable) }}/tabel
+              </span>
+            </div>
+            <div class="p-3 rounded-xl bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700">
+              <span class="block text-[10px] text-gray-500 dark:text-gray-400">Batas Aman Server</span>
+              <span class="font-mono font-extrabold text-sm text-amber-600 dark:text-amber-400">
+                {{ formatRowCountId(activeServerTier.safeMaxTotalRowsPerSync) }}/sync
+              </span>
+            </div>
+          </div>
+
+          <div v-if="capacityWarningContext.evaluation.exceedingTables.length > 0" class="space-y-1.5">
+            <p class="text-xs font-bold text-gray-700 dark:text-gray-200">Tabel yang Melampaui Batas:</p>
+            <div class="max-h-36 overflow-y-auto space-y-1.5">
+              <div
+                v-for="et in capacityWarningContext.evaluation.exceedingTables"
+                :key="et.tableName"
+                class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-gray-50 dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 text-xs"
+              >
+                <span class="font-mono font-semibold text-gray-900 dark:text-white">{{ et.tableName }}</span>
+                <span class="font-mono text-rose-600 dark:text-rose-400">
+                  {{ formatRowCountId(et.estimatedRows) }} baris
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-3 border-t border-gray-200 dark:border-gray-800">
+            <UButton
+              type="button"
+              color="neutral"
+              variant="subtle"
+              class="rounded-xl font-semibold justify-center"
+              @click="closeCapacityWarningModal"
+            >
+              Batal
+            </UButton>
+            <UButton
+              type="button"
+              color="success"
+              variant="solid"
+              icon="i-lucide-sparkles"
+              class="rounded-xl font-bold justify-center"
+              @click="proceedWithRecommendedLimit"
+            >
+              Terapkan Rekomendasi &amp; Lanjut
+            </UButton>
+            <UButton
+              type="button"
+              color="error"
+              variant="subtle"
+              icon="i-lucide-alert-triangle"
+              class="rounded-xl font-bold justify-center"
+              @click="proceedDespiteCapacityWarning"
+            >
+              Tetap Lanjutkan
+            </UButton>
+          </div>
         </div>
       </template>
     </UModal>
@@ -1182,16 +1724,28 @@ import { useAiAnalytics } from '~/composables/useAiAnalytics'
 import { getCanonicalCategory } from '~/composables/useAnomalyScatter'
 import { normalizeAnomalyRiskLevel, toAnomalyRiskCode, getRiskLevelColorClass } from '~/utils/riskLevelBadge'
 import {
+  DEFAULT_SERVER_TIERS,
   SYNC_FREQUENCY_OPTIONS,
+  type AggregateSyncCapacityEvaluation,
+  type RowLimitEvaluation,
+  type ServerTierId,
+  type ServerTierSpec,
   type SyncFrequencyOption,
   analyzeTableSchema,
+  evaluateConnectionSyncCapacity,
   evaluateModuleCompatibility,
+  evaluateTablePullCapacity,
+  formatRowCountId,
   getDefaultModuleForTargetScope,
   getModulesForTargetScope,
   getNextRecommendedMappingForTable,
+  getQuickLimitPresetsForTier,
   getRecommendedMappingsForTable,
   getScopeOptionsForTable,
+  getServerTierById,
   getTableArchetypeMeta,
+  normalizeCustomRowLimit,
+  normalizeServerTierSpec,
   normalizeSyncSchedule,
   resolveAutoMappingMetadata,
   shouldShowAnomalyRules,
@@ -1256,6 +1810,7 @@ export interface TableDataMapping {
   softDeleteColumn?: string
   enableDeleteDetection?: boolean
   columnMappings?: Record<string, string>
+  rowLimit?: number
   syncInterval: string
   anomalyRules?: string[]
   customRules?: CustomAnomalyRule[]
@@ -1272,6 +1827,7 @@ export interface DataSourceConn {
   environment: 'Production' | 'Staging' | 'Development'
   status: 'Connected' | 'Syncing' | 'Error' | 'Inactive'
   syncSchedule: string
+  maxRowsPerSync?: number
   lastSync: string
   lastSyncedAt?: string
   nextSyncAt?: string
@@ -1321,6 +1877,239 @@ const connections = ref<DataSourceConn[]>([])
 
 // Activity Logs (empty by default)
 const activityLogs = ref<ActivityLog[]>([])
+
+// ─────────────────────────────────────────────────────────────
+// Server Tier Capacity & Custom Row Pull Limit State
+// ─────────────────────────────────────────────────────────────
+const serverTiers = ref<ServerTierSpec[]>([...DEFAULT_SERVER_TIERS])
+const detectedServerTierId = ref<ServerTierId>('demo')
+const selectedServerTierId = ref<ServerTierId>('demo')
+const serverCapacitySource = ref<'data_hub' | 'fallback'>('fallback')
+const detectedHardwareLabel = ref('')
+const showTierGuide = ref(false)
+const discoveredRowCountsByConn = ref<Record<string, Record<string, number>>>({})
+
+const activeServerTier = computed<ServerTierSpec>(() =>
+  getServerTierById(selectedServerTierId.value, serverTiers.value)
+)
+
+const isTierManualOverride = computed(() => selectedServerTierId.value !== detectedServerTierId.value)
+
+const serverTierSelectItems = computed(() =>
+  serverTiers.value.map(tier => ({
+    label: `${tier.tierLabel} (${tier.ramSpec} • ${tier.cpuSpec})`,
+    value: tier.tierId,
+  }))
+)
+
+const activeTierPresets = computed(() => getQuickLimitPresetsForTier(activeServerTier.value))
+
+async function fetchServerCapacity() {
+  try {
+    const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/server-capacity`)
+    const payload = res?.data
+    if (!payload) return
+    if (Array.isArray(payload.tiers) && payload.tiers.length > 0) {
+      serverTiers.value = payload.tiers.map((item: any) => normalizeServerTierSpec(item))
+    }
+    const active = normalizeServerTierSpec(payload.active_tier || payload.activeTier || payload)
+    detectedServerTierId.value = active.tierId
+    selectedServerTierId.value = active.tierId
+    serverCapacitySource.value = (res?.source === 'data_hub' || payload.source === 'data_hub') ? 'data_hub' : 'fallback'
+
+    const hwParts: string[] = []
+    if (active.detectedRamGb) hwParts.push(`${active.detectedRamGb} GB RAM`)
+    if (active.detectedCpuCores) hwParts.push(`${active.detectedCpuCores} vCPU`)
+    detectedHardwareLabel.value = hwParts.join(' • ')
+  } catch (err) {
+    console.warn('Server capacity endpoint unavailable, using built-in tier presets:', err)
+  }
+}
+
+function getConnectionRowLimitSummary(conn: DataSourceConn): {
+  label: string
+  color: 'info' | 'warning' | 'error' | 'neutral'
+  limitedTableCount: number
+  mappedTableCount: number
+} {
+  const activeList = (conn.dataMappings || []).filter(m => m.isActive !== false)
+  if (activeList.length === 0) {
+    return {
+      label: 'Batas: Atur per Tabel (Schema Explorer)',
+      color: 'neutral',
+      limitedTableCount: 0,
+      mappedTableCount: 0,
+    }
+  }
+
+  const perTable = new Map<string, number>()
+  const legacyConnLimit = normalizeCustomRowLimit(conn.maxRowsPerSync)
+  for (const m of activeList) {
+    if (!m.tableName) continue
+    const key = m.tableName.trim().toLowerCase()
+    const lim = normalizeCustomRowLimit(m.rowLimit) || legacyConnLimit
+    const prev = perTable.get(key) || 0
+    perTable.set(key, lim > 0 && prev > 0 ? Math.max(prev, lim) : (lim || prev))
+  }
+
+  const mappedTableCount = perTable.size
+  let limitedTableCount = 0
+  let sumLimited = 0
+  for (const lim of perTable.values()) {
+    if (lim > 0) {
+      limitedTableCount++
+      sumLimited += lim
+    }
+  }
+
+  if (limitedTableCount === 0) {
+    return {
+      label: `Batas Per Tabel: Penuh (${mappedTableCount} tabel)`,
+      color: 'info',
+      limitedTableCount: 0,
+      mappedTableCount,
+    }
+  }
+  if (limitedTableCount === mappedTableCount) {
+    return {
+      label: `Batas Per Tabel: ${formatRowCountId(sumLimited)} baris (${mappedTableCount} tabel)`,
+      color: 'info',
+      limitedTableCount,
+      mappedTableCount,
+    }
+  }
+  return {
+    label: `Batas Per Tabel: ${limitedTableCount}/${mappedTableCount} tabel dibatasi`,
+    color: 'info',
+    limitedTableCount,
+    mappedTableCount,
+  }
+}
+
+function getConnectionCapacityEval(conn: DataSourceConn): AggregateSyncCapacityEvaluation {
+  const tier = activeServerTier.value
+  const legacyConnLimit = normalizeCustomRowLimit(conn.maxRowsPerSync)
+  const activeList = (conn.dataMappings || []).filter(m => m.isActive !== false)
+  const cachedCounts = discoveredRowCountsByConn.value[conn.id] || {}
+
+  if (activeList.length > 0) {
+    return evaluateConnectionSyncCapacity({
+      tables: activeList.map(m => ({
+        tableName: m.tableName,
+        rowCount: cachedCounts[m.tableName] || 0,
+        rowLimit: normalizeCustomRowLimit(m.rowLimit),
+      })),
+      connectionDefaultLimit: legacyConnLimit,
+      tier,
+    })
+  }
+
+  return {
+    severity: 'optimal',
+    tier,
+    tableCount: 0,
+    totalEstimatedRows: 0,
+    unlimitedTableCount: 0,
+    exceedingTables: [],
+    utilizationPct: 0,
+    exceedsRecommended: false,
+    exceedsSafeCapacity: false,
+    title: `Belum Ada Tabel Termapping — ${tier.tierLabel}`,
+    message: `Buka Schema Explorer untuk memilih tabel dan mengatur batas baris per tabel sesuai ${tier.tierLabel}.`,
+  }
+}
+
+// Capacity over-limit confirmation modal state (replaces native browser dialogs)
+interface CapacityWarningContext {
+  action: 'sync' | 'save_mappings' | 'save_and_import'
+  conn: DataSourceConn
+  evaluation: AggregateSyncCapacityEvaluation
+}
+const isCapacityWarningModalOpen = ref(false)
+const capacityWarningContext = ref<CapacityWarningContext | null>(null)
+
+function closeCapacityWarningModal() {
+  isCapacityWarningModalOpen.value = false
+  capacityWarningContext.value = null
+}
+
+async function proceedWithRecommendedLimit() {
+  const ctx = capacityWarningContext.value
+  if (!ctx) return
+  closeCapacityWarningModal()
+  const recLimit = activeServerTier.value.recommendedMaxRowsPerTable
+
+  if (ctx.action === 'save_mappings' || ctx.action === 'save_and_import') {
+    applyRecommendedLimitsToSchema()
+    if (ctx.action === 'save_mappings') {
+      await executeSaveSchemaMappings()
+    } else {
+      await executeSaveAndImportAllMappings()
+    }
+    return
+  }
+
+  // Action === 'sync': adjust per-table mapping limits cleanly to tier recommendation and clear legacy connection limit
+  const cachedCounts = discoveredRowCountsByConn.value[ctx.conn.id] || {}
+  const clampedMappings = (ctx.conn.dataMappings || []).map(m => {
+    const curLim = normalizeCustomRowLimit(m.rowLimit)
+    const tblRows = cachedCounts[m.tableName] || 0
+    const needsClamp =
+      curLim > activeServerTier.value.safeMaxRowsPerTable ||
+      (curLim === 0 && tblRows > activeServerTier.value.safeMaxRowsPerTable)
+    return {
+      ...m,
+      rowLimit: needsClamp ? recLimit : curLim,
+    }
+  })
+
+  try {
+    const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/${ctx.conn.id}/mappings`, {
+      method: 'PUT',
+      body: {
+        dataMappings: clampedMappings,
+        maxRowsPerSync: 0,
+      },
+    })
+    if (res?.data) {
+      const idx = connections.value.findIndex(c => c.id === ctx.conn.id)
+      if (idx !== -1) connections.value[idx] = res.data
+      dataSourceStore.upsertSource(res.data)
+    }
+  } catch {
+    // Fallback local state update
+  }
+  ctx.conn.maxRowsPerSync = 0
+  ctx.conn.dataMappings = clampedMappings
+
+  toast.add({
+    title: 'Batas Penarikan Per Tabel Disesuaikan',
+    description: `Batas penarikan tabel pada '${ctx.conn.name}' disesuaikan ke maksimal ${formatRowCountId(recLimit)} baris/tabel (${activeServerTier.value.tierLabel}).`,
+    color: 'success',
+  })
+
+  await executeTriggerSync(ctx.conn)
+}
+
+async function proceedDespiteCapacityWarning() {
+  const ctx = capacityWarningContext.value
+  if (!ctx) return
+  closeCapacityWarningModal()
+
+  toast.add({
+    title: 'Melanjutkan di Atas Kapasitas Tier Server',
+    description: `Penarikan dijalankan dengan batas custom meskipun melebihi kapasitas aman ${activeServerTier.value.tierLabel}. Pantau beban memori & waktu sync.`,
+    color: 'warning',
+  })
+
+  if (ctx.action === 'save_mappings') {
+    await executeSaveSchemaMappings()
+  } else if (ctx.action === 'save_and_import') {
+    await executeSaveAndImportAllMappings()
+  } else {
+    await executeTriggerSync(ctx.conn)
+  }
+}
 
 function formatSyncDateTime(isoStr?: string): string {
   if (!isoStr) return ''
@@ -1444,6 +2233,7 @@ onMounted(() => {
       fetchLogsFromApi()
     }
   }, 30000)
+  fetchServerCapacity()
   fetchConnectionsFromApi()
   fetchLogsFromApi()
 })
@@ -1594,9 +2384,18 @@ function pollSingleSyncStatus(conn: DataSourceConn, jobId: string, logId?: strin
         await fetchLogsFromApi()
         if (st === 'completed') {
           const processed = res?.data?.records_processed ?? 0
+          const srcSummary = res?.data?.result?.sources?.[0]
+          const tablesMap = srcSummary?.tables && typeof srcSummary.tables === 'object' ? srcSummary.tables : null
+          const breakdown = tablesMap
+            ? Object.entries(tablesMap)
+                .map(([tbl, cnt]) => `${tbl}: ${Number(cnt || 0).toLocaleString('id-ID')}`)
+                .join(', ')
+            : ''
           toast.add({
             title: t('settings.dataSource.syncCompletedToast'),
-            description: `${conn.name}: ${Number(processed).toLocaleString('id-ID')} records ingested & CAATT Engine updated.`,
+            description: breakdown
+              ? `${conn.name}: ${Number(processed).toLocaleString('id-ID')} data ditarik (${breakdown}).`
+              : `${conn.name}: ${Number(processed).toLocaleString('id-ID')} records ingested & CAATT Engine updated.`,
             color: 'success',
           })
         } else if (st === 'failed') {
@@ -1613,7 +2412,7 @@ function pollSingleSyncStatus(conn: DataSourceConn, jobId: string, logId?: strin
   }, 2000)
 }
 
-async function triggerSync(conn: DataSourceConn) {
+async function triggerSync(conn: DataSourceConn, skipCapacityCheck = false) {
   const rem = getSyncCooldownRemaining(conn.id)
   if (rem > 0) {
     toast.add({
@@ -1623,6 +2422,24 @@ async function triggerSync(conn: DataSourceConn) {
     })
     return
   }
+
+  if (!skipCapacityCheck) {
+    const capEval = getConnectionCapacityEval(conn)
+    if (capEval.exceedsSafeCapacity) {
+      capacityWarningContext.value = {
+        action: 'sync',
+        conn,
+        evaluation: capEval,
+      }
+      isCapacityWarningModalOpen.value = true
+      return
+    }
+  }
+
+  await executeTriggerSync(conn)
+}
+
+async function executeTriggerSync(conn: DataSourceConn) {
 
   syncingId.value = conn.id
   const prevStatus = conn.status
@@ -1695,6 +2512,15 @@ async function syncAllSources() {
       color: 'warning',
     })
     return
+  }
+
+  const exceedingConns = connections.value.filter(c => getConnectionCapacityEval(c).exceedsSafeCapacity)
+  if (exceedingConns.length > 0) {
+    toast.add({
+      title: 'Peringatan Kapasitas Batch Sync',
+      description: `${exceedingConns.map(c => c.name).join(', ')} memiliki batas penarikan di atas kapasitas aman ${activeServerTier.value.tierLabel} (${formatRowCountId(activeServerTier.value.safeMaxRowsPerTable)} baris/tabel). Pertimbangkan menyesuaikan batas penarikan agar performa tetap optimal.`,
+      color: 'warning',
+    })
   }
 
   isBatchSyncing.value = true
@@ -1845,6 +2671,7 @@ const defaultForm = () => ({
   database: '',
   environment: 'Production' as DataSourceConn['environment'],
   syncSchedule: 'Hourly' as SyncFrequencyOption,
+  maxRowsPerSync: 0,
   username: '',
   password: '',
   ssl: true,
@@ -1880,6 +2707,7 @@ function openEditModal(conn: DataSourceConn) {
     database: conn.database,
     environment: conn.environment,
     syncSchedule: normalizeSyncSchedule(conn.syncSchedule),
+    maxRowsPerSync: normalizeCustomRowLimit(conn.maxRowsPerSync),
     username: conn.username || '',
     password: conn.password || '',
     ssl: conn.ssl,
@@ -1939,12 +2767,16 @@ async function saveConnection() {
 
   isSaving.value = true
   let hubError: string | null = null
+  const payloadToSend = {
+    ...form.value,
+    maxRowsPerSync: 0,
+  }
 
   if (isEditMode.value && editingConnId.value) {
     try {
       const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/${editingConnId.value}`, {
         method: 'PUT',
-        body: form.value
+        body: payloadToSend
       })
       if (res && res.data) {
         const idx = connections.value.findIndex(c => c.id === editingConnId.value)
@@ -1967,6 +2799,7 @@ async function saveConnection() {
           database: form.value.database,
           environment: form.value.environment,
           syncSchedule: form.value.syncSchedule,
+          maxRowsPerSync: 0,
           username: form.value.username,
           password: form.value.password,
           ssl: form.value.ssl,
@@ -1991,7 +2824,7 @@ async function saveConnection() {
     try {
       const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources`, {
         method: 'POST',
-        body: form.value
+        body: payloadToSend
       })
       if (res && res.data) {
         connections.value.unshift(res.data)
@@ -2011,6 +2844,7 @@ async function saveConnection() {
         environment: form.value.environment,
         status: 'Connected',
         syncSchedule: form.value.syncSchedule,
+        maxRowsPerSync: 0,
         lastSync: 'Just configured',
         ssl: form.value.ssl,
         username: form.value.username,
@@ -2050,6 +2884,98 @@ const discoveredTables = ref<SchemaTable[]>([])
 const activeMappings = ref<Record<string, TableDataMapping[]>>({})
 const tableSearchQuery = ref('')
 const scopeFilter = ref('All Scopes')
+
+function getTableRowLimit(tableName: string): number {
+  const list = activeMappings.value[tableName] || []
+  return list.reduce((max, m) => Math.max(max, normalizeCustomRowLimit(m.rowLimit)), 0)
+}
+
+function setTableRowLimit(tableName: string, limit: unknown) {
+  const normalized = normalizeCustomRowLimit(limit)
+  const list = activeMappings.value[tableName]
+  if (!list || list.length === 0) return
+  for (const m of list) {
+    m.rowLimit = normalized
+  }
+}
+
+function getTablePullEval(table: SchemaTable): RowLimitEvaluation {
+  return evaluateTablePullCapacity({
+    tableName: table.tableName,
+    tableRowCount: table.rowCount,
+    rowLimit: getTableRowLimit(table.tableName),
+    connectionDefaultLimit: 0,
+    tier: activeServerTier.value,
+  })
+}
+
+const schemaCapacityEval = computed<AggregateSyncCapacityEvaluation>(() => {
+  const flatActive = Object.values(activeMappings.value).flat().filter(m => m.isActive !== false)
+  const rowCountMap = new Map<string, number>()
+  for (const t of discoveredTables.value) {
+    rowCountMap.set(t.tableName.toLowerCase(), Number(t.rowCount) || 0)
+  }
+  return evaluateConnectionSyncCapacity({
+    tables: flatActive.map(m => ({
+      tableName: m.tableName,
+      rowCount: rowCountMap.get(m.tableName.toLowerCase()) || 0,
+      rowLimit: normalizeCustomRowLimit(m.rowLimit),
+    })),
+    connectionDefaultLimit: 0,
+    tier: activeServerTier.value,
+  })
+})
+
+function applyRecommendedLimitsToSchema() {
+  const tier = activeServerTier.value
+  const mappedNames = Array.from(
+    new Set(
+      Object.values(activeMappings.value)
+        .flat()
+        .filter(m => m.isActive !== false)
+        .map(m => m.tableName)
+    )
+  )
+  if (mappedNames.length === 0) return
+
+  // Water-filling allocation: small tables stay 100% full (0), large tables get explicit bounded limits
+  // so aggregate rows across all mapped tables stays <= tier.recommendedTotalRowsPerSync.
+  const tableInfos = mappedNames
+    .map(name => {
+      const meta = discoveredTables.value.find(t => t.tableName === name)
+      return { name, rowCount: Number(meta?.rowCount || 0) }
+    })
+    .sort((a, b) => a.rowCount - b.rowCount)
+
+  let remainingBudget = tier.recommendedTotalRowsPerSync
+  let remainingTables = tableInfos.length
+  let cappedCount = 0
+
+  for (const info of tableInfos) {
+    const fairShare = Math.min(
+      tier.recommendedMaxRowsPerTable,
+      Math.max(500, Math.floor(remainingBudget / Math.max(1, remainingTables)))
+    )
+    if (info.rowCount > 0 && info.rowCount <= fairShare) {
+      setTableRowLimit(info.name, 0) // Full pull — already fits cleanly inside budget
+      remainingBudget = Math.max(0, remainingBudget - info.rowCount)
+    } else {
+      setTableRowLimit(info.name, fairShare)
+      remainingBudget = Math.max(0, remainingBudget - fairShare)
+      cappedCount++
+    }
+    remainingTables--
+  }
+
+  toast.add({
+    title: 'Rekomendasi Per Tabel Diterapkan',
+    description:
+      cappedCount > 0
+        ? `${cappedCount} tabel besar dibatasi sesuai kapasitas ${tier.tierLabel}; tabel kecil tetap ditarik penuh.`
+        : `Seluruh ${tableInfos.length} tabel termapping aman ditarik penuh sesuai ${tier.tierLabel}.`,
+    color: 'success',
+  })
+}
 
 function getModulesForScope(scope?: string, table?: SchemaTable) {
   return getModulesForTargetScope(scope, table)
@@ -2110,6 +3036,7 @@ function getActiveMappingsCountForConn(conn: DataSourceConn): number {
 const isPreviewModalOpen = ref(false)
 const previewTableName = ref('')
 const previewRows = ref<Record<string, any>[]>([])
+const previewEffectiveLimit = ref(100)
 const isLoadingPreview = ref(false)
 
 const activeMappingsCount = computed(() => {
@@ -2155,12 +3082,20 @@ function addTableMapping(table: SchemaTable) {
   const existingModules = list.map(m => m.targetModule)
   const recommended = getNextRecommendedMappingForTable(table, existingModules)
   const autoMeta = resolveAutoMappingMetadata(table, recommended.targetModule)
+  const existingLimit = getTableRowLimit(table.tableName)
+  const initialLimit =
+    list.length > 0
+      ? existingLimit
+      : table.rowCount > activeServerTier.value.recommendedMaxRowsPerTable
+        ? activeServerTier.value.recommendedMaxRowsPerTable
+        : 0
 
   list.push({
     tableName: table.tableName,
     targetScope: recommended.targetScope,
     targetModule: recommended.targetModule,
     ...autoMeta,
+    rowLimit: initialLimit,
     syncInterval: normalizeSyncSchedule(selectedConnForSchema.value?.syncSchedule),
     anomalyRules: [],
     customRules: [],
@@ -2172,6 +3107,13 @@ function applyRecommendedMappings(table: SchemaTable) {
   const list = activeMappings.value[table.tableName] ?? (activeMappings.value[table.tableName] = [])
   const existing = new Set(list.map(m => (m.targetModule || '').trim().toLowerCase()))
   const recs = getRecommendedMappingsForTable(table)
+  const existingLimit = getTableRowLimit(table.tableName)
+  const initialLimit =
+    list.length > 0
+      ? existingLimit
+      : table.rowCount > activeServerTier.value.recommendedMaxRowsPerTable
+        ? activeServerTier.value.recommendedMaxRowsPerTable
+        : 0
   let added = 0
 
   for (const rec of recs) {
@@ -2182,6 +3124,7 @@ function applyRecommendedMappings(table: SchemaTable) {
       targetScope: rec.targetScope,
       targetModule: rec.targetModule,
       ...autoMeta,
+      rowLimit: initialLimit,
       syncInterval: normalizeSyncSchedule(selectedConnForSchema.value?.syncSchedule),
       anomalyRules: [],
       customRules: [],
@@ -2504,13 +3447,16 @@ async function openSchemaExplorer(conn: DataSourceConn) {
   tableSearchQuery.value = ''
   scopeFilter.value = 'All Scopes'
   activeMappings.value = {}
+  const legacyConnLimit = normalizeCustomRowLimit(conn.maxRowsPerSync)
 
-  // Hydrate existing mappings if already present in connection
+  // Hydrate existing mappings if already present in connection (migrating legacy connection limit into per-table rowLimit)
   if (conn.dataMappings && conn.dataMappings.length > 0) {
     conn.dataMappings.forEach(m => {
       const list = activeMappings.value[m.tableName] ?? (activeMappings.value[m.tableName] = [])
+      const effectiveTableLimit = normalizeCustomRowLimit(m.rowLimit) || legacyConnLimit
       list.push({
         ...m,
+        rowLimit: effectiveTableLimit,
         watermarkColumn: m.watermarkColumn === '__none__' ? '' : (m.watermarkColumn || ''),
         softDeleteColumn: m.softDeleteColumn === '__none__' ? '' : (m.softDeleteColumn || ''),
         anomalyRules: m.anomalyRules ? [...m.anomalyRules] : [],
@@ -2522,12 +3468,25 @@ async function openSchemaExplorer(conn: DataSourceConn) {
           : []
       })
     })
+    // Ensure multiple mappings for the same table share a single consistent per-table rowLimit
+    for (const tName of Object.keys(activeMappings.value)) {
+      const unified = getTableRowLimit(tName)
+      if (unified > 0) setTableRowLimit(tName, unified)
+    }
   }
 
   try {
     const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/${conn.id}/schema`)
     if (res && res.data && res.data.tables) {
       discoveredTables.value = res.data.tables
+      const counts: Record<string, number> = {}
+      for (const tbl of res.data.tables) {
+        if (tbl?.tableName) counts[tbl.tableName] = Number(tbl.rowCount) || 0
+      }
+      discoveredRowCountsByConn.value = {
+        ...discoveredRowCountsByConn.value,
+        [conn.id]: counts,
+      }
     }
   } catch (err) {
     // Fallback standard banking schema
@@ -2622,6 +3581,7 @@ async function persistSchemaMappings(currentConn: DataSourceConn): Promise<Table
     const autoMeta = resolveAutoMappingMetadata(table, m.targetModule)
     return {
       ...m,
+      rowLimit: getTableRowLimit(m.tableName),
       canonicalEntity: autoMeta.canonicalEntity,
       auditField: m.auditField || autoMeta.auditField,
       watermarkColumn: m.watermarkColumn === '__none__' ? '' : (m.watermarkColumn || autoMeta.watermarkColumn),
@@ -2633,12 +3593,16 @@ async function persistSchemaMappings(currentConn: DataSourceConn): Promise<Table
   try {
     const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/${currentConn.id}/mappings`, {
       method: 'PUT',
-      body: { dataMappings: mappingsArray }
+      body: {
+        dataMappings: mappingsArray,
+        maxRowsPerSync: 0,
+      }
     })
     if (res && res.data) {
       const idx = connections.value.findIndex(c => c.id === currentConn.id)
       if (idx !== -1) connections.value[idx] = res.data
       currentConn.dataMappings = mappingsArray
+      currentConn.maxRowsPerSync = 0
       dataSourceStore.upsertSource(res.data)
       fetchLogsFromApi()
     }
@@ -2648,7 +3612,9 @@ async function persistSchemaMappings(currentConn: DataSourceConn): Promise<Table
     if (idx !== -1 && connections.value[idx]) {
       const updatedConn = connections.value[idx]!
       updatedConn.dataMappings = mappingsArray
+      updatedConn.maxRowsPerSync = 0
       currentConn.dataMappings = mappingsArray
+      currentConn.maxRowsPerSync = 0
       dataSourceStore.upsertSource({
         ...updatedConn,
         source_type: updatedConn.type,
@@ -2694,6 +3660,21 @@ function showBulkImportSummaryToast(summary: BulkImportSummary) {
 async function saveSchemaMappings() {
   const currentConn = selectedConnForSchema.value
   if (!currentConn) return
+  if (schemaCapacityEval.value.exceedsSafeCapacity) {
+    capacityWarningContext.value = {
+      action: 'save_mappings',
+      conn: currentConn,
+      evaluation: schemaCapacityEval.value,
+    }
+    isCapacityWarningModalOpen.value = true
+    return
+  }
+  await executeSaveSchemaMappings()
+}
+
+async function executeSaveSchemaMappings() {
+  const currentConn = selectedConnForSchema.value
+  if (!currentConn) return
   isSavingMappings.value = true
 
   try {
@@ -2706,7 +3687,7 @@ async function saveSchemaMappings() {
     closeSchemaModal()
     // Auto-trigger sync pipeline immediately when not in cooldown
     if (getSyncCooldownRemaining(currentConn.id) === 0) {
-      triggerSync(currentConn)
+      triggerSync(currentConn, true)
     }
   } finally {
     isSavingMappings.value = false
@@ -2716,6 +3697,21 @@ async function saveSchemaMappings() {
 async function saveAndImportAllMappings() {
   const currentConn = selectedConnForSchema.value
   if (!currentConn) return
+  if (schemaCapacityEval.value.exceedsSafeCapacity) {
+    capacityWarningContext.value = {
+      action: 'save_and_import',
+      conn: currentConn,
+      evaluation: schemaCapacityEval.value,
+    }
+    isCapacityWarningModalOpen.value = true
+    return
+  }
+  await executeSaveAndImportAllMappings()
+}
+
+async function executeSaveAndImportAllMappings() {
+  const currentConn = selectedConnForSchema.value
+  if (!currentConn) return
   isSavingMappings.value = true
   importingConnId.value = currentConn.id
 
@@ -2723,7 +3719,11 @@ async function saveAndImportAllMappings() {
     const mappingsArray = await persistSchemaMappings(currentConn)
     isSavingMappings.value = false
     const summary = await importAllForConnection({
-      connection: { id: currentConn.id, name: currentConn.name },
+      connection: {
+        id: currentConn.id,
+        name: currentConn.name,
+        maxRowsPerSync: 0,
+      },
       mappings: mappingsArray,
       schemaTables: discoveredTables.value,
     })
@@ -2749,7 +3749,11 @@ async function importAllMappingsForConn(conn: DataSourceConn) {
   importingConnId.value = conn.id
   try {
     const summary = await importAllForConnection({
-      connection: { id: conn.id, name: conn.name },
+      connection: {
+        id: conn.id,
+        name: conn.name,
+        maxRowsPerSync: normalizeCustomRowLimit(conn.maxRowsPerSync),
+      },
       mappings,
     })
     showImportSummaryPanel.value = true
@@ -2766,8 +3770,17 @@ async function openPreviewModal(tableName: string) {
   isLoadingPreview.value = true
   previewRows.value = []
 
+  // Resolve effective preview limit respecting custom per-table limit and server tier preview cap
+  const explicitTableLimit = getTableRowLimit(tableName)
+  const rawPreferred = explicitTableLimit > 0 ? explicitTableLimit : activeServerTier.value.recommendedPreviewLimit
+  const cappedPreviewLimit = Math.max(1, Math.min(rawPreferred, activeServerTier.value.maxPreviewLimit))
+  previewEffectiveLimit.value = cappedPreviewLimit
+
   try {
-    const res: any = await $fetch(`${getMasterServiceBaseUrl()}/data-sources/${selectedConnForSchema.value.id}/preview/${tableName}`)
+    const rowLimitQuery = explicitTableLimit > 0 ? `&row_limit=${explicitTableLimit}` : ''
+    const res: any = await $fetch(
+      `${getMasterServiceBaseUrl()}/data-sources/${selectedConnForSchema.value.id}/preview/${tableName}?limit=${cappedPreviewLimit}${rowLimitQuery}`
+    )
     if (res && res.data && res.data.rows) {
       previewRows.value = res.data.rows
     }

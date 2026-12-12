@@ -91,18 +91,32 @@ def _build_flag_sql(col_map: Dict[str, str]) -> str:
     return " OR ".join(clauses) if clauses else "FALSE"
 
 
-def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[str, Any]:
+def profile_client_table(
+    conn,
+    table_name: str,
+    sample_limit: int = 50,
+    row_limit: Optional[int] = None,
+) -> Dict[str, Any]:
     """
     Execute read-only SQL profiling and stratified sampling on `table_name`.
-    Returns:
-      - tableName: str
-      - total_rows: int
-      - rows: List[Dict[str, Any]]
-      - profile: Dict[str, Any]
+    When `row_limit` (> 0) is provided, profiling aggregates and sampled rows are
+    strictly bounded to at most `row_limit` rows from the source table while still
+    reporting the exact `source_total_rows` population of the table.
     """
     validate_identifier(table_name)
     quoted_table = quote_identifier(table_name)
+    effective_row_limit: Optional[int] = None
+    if row_limit is not None:
+        try:
+            parsed_rl = int(row_limit)
+            if parsed_rl > 0:
+                effective_row_limit = parsed_rl
+        except (TypeError, ValueError):
+            effective_row_limit = None
+
     sample_limit = max(1, min(int(sample_limit or 50), 5000))
+    if effective_row_limit is not None:
+        sample_limit = min(sample_limit, effective_row_limit)
 
     with conn.cursor() as cur:
         cur.execute(f"SELECT * FROM {quoted_table} LIMIT 1;")
@@ -122,6 +136,7 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
     has_numeric_measure = any(c in col_map for c in MEASURE_CANDIDATES)
     flag_sql = _build_flag_sql(col_map)
 
+    source_total_rows = 0
     total_rows = 0
     flagged_rows = 0
     total_amount = 0.0
@@ -129,19 +144,34 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
     max_amount = 0.0
     metrics: Dict[str, Any] = {}
 
+    cte_prefix = (
+        f"WITH bounded_src AS (SELECT * FROM {quoted_table} WHERE {active_where} LIMIT %s) "
+        if effective_row_limit is not None
+        else ""
+    )
+    target_rel = "bounded_src" if effective_row_limit is not None else quoted_table
+    rel_where = "TRUE" if effective_row_limit is not None else active_where
+    base_params: tuple = (effective_row_limit,) if effective_row_limit is not None else ()
+
     with conn.cursor() as cur:
+        cur.execute(f"SELECT COUNT(*) FROM {quoted_table} WHERE {active_where};")
+        cnt_row = cur.fetchone()
+        source_total_rows = int(cnt_row[0] or 0) if cnt_row else 0
+
         amt_expr = f"COALESCE(CAST({quote_identifier(amt_col)} AS DOUBLE PRECISION), 0)" if amt_col else "0.0"
         cur.execute(
             f"""
+            {cte_prefix}
             SELECT
                 COUNT(*) AS total_rows,
                 COUNT(*) FILTER (WHERE {flag_sql}) AS flagged_rows,
                 COALESCE(SUM({amt_expr}), 0.0) AS total_amount,
                 COALESCE(AVG({amt_expr}), 0.0) AS avg_amount,
                 COALESCE(MAX({amt_expr}), 0.0) AS max_amount
-            FROM {quoted_table}
-            WHERE {active_where};
-            """
+            FROM {target_rel}
+            WHERE {rel_where};
+            """,
+            base_params if base_params else None,
         )
         agg = cur.fetchone()
         if agg:
@@ -204,7 +234,8 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
 
         if metric_selects:
             cur.execute(
-                f"SELECT {', '.join(metric_selects)} FROM {quoted_table} WHERE {active_where};"
+                f"{cte_prefix}SELECT {', '.join(metric_selects)} FROM {target_rel} WHERE {rel_where};",
+                base_params if base_params else None,
             )
             mrow = cur.fetchone()
             if mrow:
@@ -218,17 +249,19 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
         with conn.cursor() as cur:
             cur.execute(
                 f"""
+                {cte_prefix}
                 SELECT
                     CAST({q_dim} AS TEXT) AS dim_name,
                     COUNT(*) AS row_count,
                     COUNT(*) FILTER (WHERE {flag_sql}) AS flagged_count,
                     COALESCE(SUM({amt_expr}), 0.0) AS total_amount,
                     COALESCE(MAX({amt_expr}), 0.0) AS max_amount
-                FROM {quoted_table}
-                WHERE {active_where} AND {q_dim} IS NOT NULL AND TRIM(CAST({q_dim} AS TEXT)) <> ''
+                FROM {target_rel}
+                WHERE {rel_where} AND {q_dim} IS NOT NULL AND TRIM(CAST({q_dim} AS TEXT)) <> ''
                 GROUP BY {q_dim}
                 ORDER BY flagged_count DESC, row_count DESC, dim_name ASC;
-                """
+                """,
+                base_params if base_params else None,
             )
             for drow in cur.fetchall():
                 dimension_breakdown.append(
@@ -251,12 +284,13 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
             flagged_quota = min(max(10, sample_limit // 2), sample_limit)
             cur.execute(
                 f"""
-                SELECT * FROM {quoted_table}
-                WHERE ({active_where}) AND ({flag_sql})
+                {cte_prefix}
+                SELECT * FROM {target_rel}
+                WHERE ({rel_where}) AND ({flag_sql})
                 {order_clause}
                 LIMIT %s;
                 """,
-                (flagged_quota,),
+                base_params + (flagged_quota,),
             )
             f_cols = [desc[0] for desc in (cur.description or [])]
             for r in cur.fetchall():
@@ -266,19 +300,20 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
             if normal_quota > 0:
                 cur.execute(
                     f"""
-                    SELECT * FROM {quoted_table}
-                    WHERE ({active_where}) AND NOT ({flag_sql})
+                    {cte_prefix}
+                    SELECT * FROM {target_rel}
+                    WHERE ({rel_where}) AND NOT ({flag_sql})
                     LIMIT %s;
                     """,
-                    (normal_quota,),
+                    base_params + (normal_quota,),
                 )
                 n_cols = [desc[0] for desc in (cur.description or [])]
                 for r in cur.fetchall():
                     rows.append(dict(zip(n_cols, r)))
         else:
             cur.execute(
-                f"SELECT * FROM {quoted_table} WHERE {active_where} {order_clause} LIMIT %s;",
-                (sample_limit,),
+                f"{cte_prefix}SELECT * FROM {target_rel} WHERE {rel_where} {order_clause} LIMIT %s;",
+                base_params + (sample_limit,),
             )
             s_cols = [desc[0] for desc in (cur.description or [])]
             for r in cur.fetchall():
@@ -286,7 +321,10 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
 
     profile = {
         "table_name": table_name,
+        "source_total_rows": source_total_rows,
+        "pulled_rows": total_rows,
         "total_rows": total_rows,
+        "row_limit": effective_row_limit or 0,
         "flagged_rows": flagged_rows,
         "has_numeric_measure": has_numeric_measure,
         "dimension_column": dim_col,
@@ -301,7 +339,11 @@ def profile_client_table(conn, table_name: str, sample_limit: int = 50) -> Dict[
 
     return {
         "tableName": table_name,
+        "source_total_rows": source_total_rows,
+        "pulled_rows": total_rows,
         "total_rows": total_rows,
+        "row_limit": effective_row_limit or 0,
+        "returned_rows": len(rows),
         "rows": rows,
         "profile": profile,
     }

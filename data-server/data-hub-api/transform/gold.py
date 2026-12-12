@@ -261,16 +261,29 @@ def transform_source_silver_to_gold_external(
     source_id: str,
     source_name: str,
     table_name: str,
-    mapping: dict
+    mapping: dict,
+    replace_existing: bool = False,
 ) -> int:
     """
     Set-based incremental transform for external sources to gold.fact_external_audit_data.
+    When `replace_existing=True`, clears stale Gold rows for `(source_id, table_name)` first
+    so Gold stays bounded to the exact Silver row-limit snapshot.
     """
     target_scope = mapping.get("targetScope", "audit_features")
     target_module = mapping.get("targetModule", "")
     anomaly_rules = mapping.get("anomalyRules", [])
 
     with engine.begin() as conn:
+        if replace_existing:
+            conn.execute(text("""
+                DELETE FROM gold.fact_external_audit_data
+                WHERE source_id = :sid AND table_name = :table;
+            """), {"sid": source_id, "table": table_name})
+            conn.execute(text("""
+                DELETE FROM gold.ai_training_pool
+                WHERE source_id = :sid AND table_name = :table;
+            """), {"sid": source_id, "table": table_name})
+
         r = conn.execute(text("""
             INSERT INTO gold.fact_external_audit_data 
                 (source_id, source_name, table_name, target_scope, target_module, record_data, anomaly_flags, processed_at)

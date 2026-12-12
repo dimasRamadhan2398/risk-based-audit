@@ -5,6 +5,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,6 +39,7 @@ func dataSourceCreate(db *gorm.DB, dh *services.DataHubClient) gin.HandlerFunc {
 			conn.LastSync = "Just configured"
 		}
 		conn.SyncSchedule = models.NormalizeSyncSchedule(conn.SyncSchedule)
+		conn.MaxRowsPerSync = models.NormalizeRowLimit(conn.MaxRowsPerSync)
 		conn.NextSyncAt = models.ComputeNextSyncAt(conn.SyncSchedule, time.Now().UTC())
 		if err := applyDataSourceSSL(&conn, conn.SSLRootCert); err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
@@ -106,6 +108,7 @@ func dataSourceUpdate(db *gorm.DB, dh *services.DataHubClient) gin.HandlerFunc {
 			existing.Status = req.Status
 		}
 		existing.SyncSchedule = models.NormalizeSyncSchedule(req.SyncSchedule)
+		existing.MaxRowsPerSync = models.NormalizeRowLimit(req.MaxRowsPerSync)
 		existing.NextSyncAt = models.ComputeNextSyncAt(existing.SyncSchedule, time.Now().UTC())
 		existing.SSLMode = req.SSLMode
 		existing.SSL = req.SSL
@@ -605,7 +608,8 @@ func dataSourceUpdateMappings(db *gorm.DB, dh *services.DataHubClient) gin.Handl
 		}
 
 		type MappingPayload struct {
-			DataMappings []models.TableDataMapping `json:"dataMappings"`
+			DataMappings   []models.TableDataMapping `json:"dataMappings"`
+			MaxRowsPerSync *int                      `json:"maxRowsPerSync,omitempty"`
 		}
 		var req MappingPayload
 		if err := c.ShouldBindJSON(&req); err != nil {
@@ -613,6 +617,9 @@ func dataSourceUpdateMappings(db *gorm.DB, dh *services.DataHubClient) gin.Handl
 			return
 		}
 
+		if req.MaxRowsPerSync != nil {
+			conn.MaxRowsPerSync = models.NormalizeRowLimit(*req.MaxRowsPerSync)
+		}
 		conn.DataMappings = models.ApplyAutoMappingDefaults(req.DataMappings, conn.SyncSchedule)
 		if err := db.Save(&conn).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": "Failed to update mappings: " + err.Error()})
@@ -777,12 +784,24 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 			TargetScope        string                     `json:"target_scope"`
 			TargetModule       string                     `json:"target_module"`
 			AuditField         string                     `json:"audit_field"`
+			RowLimit           int                        `json:"row_limit,omitempty"`
+			EffectiveRowLimit  int                        `json:"effective_row_limit,omitempty"`
+			SourceTotalRows    int64                      `json:"source_total_rows,omitempty"`
+			PulledRows         int64                      `json:"pulled_rows,omitempty"`
+			SyncedRows         int64                      `json:"synced_rows"`
 			TotalRows          int64                      `json:"total_rows"`
 			Profile            map[string]interface{}     `json:"profile,omitempty"`
 			DataHubUnavailable bool                       `json:"data_hub_unavailable,omitempty"`
 			SampleRecords      []map[string]interface{}   `json:"sample_records"`
 			AnomalyRules       []string                   `json:"anomaly_rules,omitempty"`
 			CustomRules        []models.CustomAnomalyRule `json:"custom_rules,omitempty"`
+		}
+
+		queryLimit := 0
+		if rawLimit := strings.TrimSpace(c.Query("limit")); rawLimit != "" {
+			if parsed, err := strconv.Atoi(rawLimit); err == nil && parsed > 0 {
+				queryLimit = parsed
+			}
 		}
 
 		results := make([]MappedResult, 0)
@@ -799,12 +818,32 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 				}
 
 				sampleRows := make([]map[string]interface{}, 0)
+				var sourceTotalRows int64
+				var pulledRows int64
+				var syncedRows int64
 				var totalRows int64
 				var profile map[string]interface{}
 				hubUnavailable := true
 
+				effectiveRowLimit := models.NormalizeRowLimit(m.RowLimit)
+				if effectiveRowLimit == 0 {
+					effectiveRowLimit = models.NormalizeRowLimit(conn.MaxRowsPerSync)
+				}
+				previewLimit := 50
+				if effectiveRowLimit > 0 {
+					previewLimit = effectiveRowLimit
+				}
+				if queryLimit > 0 {
+					if previewLimit == 0 || queryLimit < previewLimit {
+						previewLimit = queryLimit
+					}
+				}
+				if previewLimit > 2000 {
+					previewLimit = 2000
+				}
+
 				if conn.Status != "Error" && dh != nil {
-					if prevRes, prevErr := dh.PreviewSourceTable(conn.ID.String(), m.TableName); prevErr == nil && prevRes != nil {
+					if prevRes, prevErr := dh.PreviewSourceTableWithLimit(conn.ID.String(), m.TableName, previewLimit, effectiveRowLimit); prevErr == nil && prevRes != nil {
 						hubUnavailable = false
 						if dataObj, ok := prevRes["data"].(map[string]interface{}); ok {
 							if rawRows, ok := dataObj["rows"].([]interface{}); ok {
@@ -814,11 +853,30 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 									}
 								}
 							}
+							if str, ok := dataObj["source_total_rows"].(float64); ok && str > 0 {
+								sourceTotalRows = int64(str)
+							}
+							if pr, ok := dataObj["pulled_rows"].(float64); ok && pr > 0 {
+								pulledRows = int64(pr)
+							}
+							if sr, ok := dataObj["synced_rows"].(float64); ok && sr > 0 {
+								syncedRows = int64(sr)
+							}
 							if tr, ok := dataObj["total_rows"].(float64); ok && tr > 0 {
 								totalRows = int64(tr)
 							}
 							if prof, ok := dataObj["profile"].(map[string]interface{}); ok {
 								profile = prof
+								if sourceTotalRows == 0 {
+									if pstr, ok := prof["source_total_rows"].(float64); ok && pstr > 0 {
+										sourceTotalRows = int64(pstr)
+									}
+								}
+								if pulledRows == 0 {
+									if ppr, ok := prof["pulled_rows"].(float64); ok && ppr > 0 {
+										pulledRows = int64(ppr)
+									}
+								}
 								if totalRows == 0 {
 									if ptr, ok := prof["total_rows"].(float64); ok && ptr > 0 {
 										totalRows = int64(ptr)
@@ -826,8 +884,20 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 								}
 							}
 						}
-						if totalRows == 0 && len(sampleRows) > 0 {
-							totalRows = int64(len(sampleRows))
+						if sourceTotalRows == 0 {
+							sourceTotalRows = totalRows
+						}
+						if pulledRows == 0 {
+							if effectiveRowLimit > 0 && sourceTotalRows > 0 && int64(effectiveRowLimit) < sourceTotalRows {
+								pulledRows = int64(effectiveRowLimit)
+							} else if totalRows > 0 {
+								pulledRows = totalRows
+							} else {
+								pulledRows = int64(len(sampleRows))
+							}
+						}
+						if totalRows == 0 {
+							totalRows = pulledRows
 						}
 					}
 				}
@@ -839,6 +909,11 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 					TargetScope:        m.TargetScope,
 					TargetModule:       m.TargetModule,
 					AuditField:         m.AuditField,
+					RowLimit:           models.NormalizeRowLimit(m.RowLimit),
+					EffectiveRowLimit:  effectiveRowLimit,
+					SourceTotalRows:    sourceTotalRows,
+					PulledRows:         pulledRows,
+					SyncedRows:         syncedRows,
 					TotalRows:          totalRows,
 					Profile:            profile,
 					DataHubUnavailable: hubUnavailable,
@@ -850,5 +925,140 @@ func dataSourceMappedRecords(db *gorm.DB, dh *services.DataHubClient) gin.Handle
 		}
 
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": results})
+	}
+}
+
+func defaultServerTierDefinitions() []map[string]interface{} {
+	return []map[string]interface{}{
+		{
+			"profile":                        "starter",
+			"tier_id":                        "starter",
+			"tier_label":                     "Tier 1",
+			"ram_spec":                       "≤ 4 GB RAM",
+			"cpu_spec":                       "1–2 vCPU",
+			"storage_spec":                   "40–80 GB SSD",
+			"description":                    "Cocok untuk pengembangan lokal, pengujian awal, atau dataset skala kecil.",
+			"chunk_size":                     10000,
+			"max_parallel_tables":            1,
+			"max_connections_per_source":     1,
+			"sample_size_ai":                 50000,
+			"recommended_max_rows_per_table": 5000,
+			"safe_max_rows_per_table":        20000,
+			"recommended_total_rows_per_sync": 25000,
+			"safe_max_total_rows_per_sync":   50000,
+			"recommended_preview_limit":      100,
+			"max_preview_limit":              500,
+		},
+		{
+			"profile":                        "demo",
+			"tier_id":                        "demo",
+			"tier_label":                     "Tier 2",
+			"ram_spec":                       "8 GB RAM",
+			"cpu_spec":                       "2–4 vCPU",
+			"storage_spec":                   "100 GB NVMe SSD",
+			"description":                    "Standar VPS demo/evaluasi dengan keseimbangan performa UI, Data Hub, dan AI.",
+			"chunk_size":                     50000,
+			"max_parallel_tables":            1,
+			"max_connections_per_source":     2,
+			"sample_size_ai":                 200000,
+			"recommended_max_rows_per_table": 25000,
+			"safe_max_rows_per_table":        100000,
+			"recommended_total_rows_per_sync": 100000,
+			"safe_max_total_rows_per_sync":   250000,
+			"recommended_preview_limit":      250,
+			"max_preview_limit":              1000,
+		},
+		{
+			"profile":                        "standard",
+			"tier_id":                        "standard",
+			"tier_label":                     "Tier 3",
+			"ram_spec":                       "16–32 GB RAM",
+			"cpu_spec":                       "4–8 vCPU",
+			"storage_spec":                   "250–500 GB NVMe SSD",
+			"description":                    "Untuk lingkungan staging atau produksi skala menengah dengan multi-database.",
+			"chunk_size":                     75000,
+			"max_parallel_tables":            2,
+			"max_connections_per_source":     3,
+			"sample_size_ai":                 500000,
+			"recommended_max_rows_per_table": 100000,
+			"safe_max_rows_per_table":        500000,
+			"recommended_total_rows_per_sync": 500000,
+			"safe_max_total_rows_per_sync":   1500000,
+			"recommended_preview_limit":      500,
+			"max_preview_limit":              2500,
+		},
+		{
+			"profile":                        "prod",
+			"tier_id":                        "prod",
+			"tier_label":                     "Tier 4",
+			"ram_spec":                       "64–128 GB RAM",
+			"cpu_spec":                       "16–32 vCPU",
+			"storage_spec":                   "1–2 TB Enterprise NVMe",
+			"description":                    "Server produksi klien skala besar (1 TB+, 50+ pengguna bersamaan, multi-database).",
+			"chunk_size":                     100000,
+			"max_parallel_tables":            3,
+			"max_connections_per_source":     4,
+			"sample_size_ai":                 1000000,
+			"recommended_max_rows_per_table": 500000,
+			"safe_max_rows_per_table":        2000000,
+			"recommended_total_rows_per_sync": 2000000,
+			"safe_max_total_rows_per_sync":   5000000,
+			"recommended_preview_limit":      1000,
+			"max_preview_limit":              5000,
+		},
+	}
+}
+
+func dataSourceServerCapacity(dh *services.DataHubClient) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if dh != nil {
+			if res, err := dh.GetPipelineCapacity(); err == nil && res != nil {
+				var dataMap map[string]interface{}
+				if wrapped, ok := res["data"].(map[string]interface{}); ok && wrapped != nil {
+					dataMap = wrapped
+				} else if _, hasTier := res["active_tier"]; hasTier {
+					dataMap = res
+				}
+				if dataMap != nil {
+					enriched := make(map[string]interface{}, len(dataMap)+2)
+					for k, v := range dataMap {
+						enriched[k] = v
+					}
+					enriched["source"] = "data_hub"
+					enriched["data_hub_available"] = true
+					c.JSON(http.StatusOK, gin.H{
+						"success":          true,
+						"source":           "data_hub",
+						"dataHubAvailable": true,
+						"data":             enriched,
+					})
+					return
+				}
+			}
+		}
+
+		tiers := defaultServerTierDefinitions()
+		envTier := strings.ToLower(strings.TrimSpace(os.Getenv("HARDWARE_PROFILE")))
+		if envTier == "" {
+			envTier = strings.ToLower(strings.TrimSpace(os.Getenv("SERVER_TIER")))
+		}
+		active := tiers[1] // default demo tier
+		for _, t := range tiers {
+			if t["tier_id"] == envTier {
+				active = t
+				break
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{
+			"success":          true,
+			"source":           "fallback",
+			"dataHubAvailable": false,
+			"data": gin.H{
+				"active_tier":        active,
+				"tiers":              tiers,
+				"source":             "fallback",
+				"data_hub_available": false,
+			},
+		})
 	}
 }

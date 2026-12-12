@@ -1483,7 +1483,7 @@
       "removeFile": "Remove File",
       "submitButton": "Import Document",
       "tableTitle": "Imported Strategic Audit Plans",
-      "documentsCount": "{count} Documents",
+      "documentsCount": "{count} entries",
       "emptyTitle": "No documents imported",
       "emptyDesc": "Import Strategic Audit Plan documents to add them to your records.",
       "columns": {

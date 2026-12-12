@@ -20,7 +20,7 @@ from ingestion.introspect import introspect_schema
 from ingestion.bronze_ddl import ensure_bronze_table
 from ingestion.extractors import stream_extract_table
 from ingestion.loader import stream_load_to_bronze
-from ingestion.watermark import get_table_watermark
+from ingestion.watermark import get_table_watermark, reset_table_watermark, commit_table_watermark
 from services.etl_service import run_cbs_etl_pipeline
 from services.caatt_engine import run_all_caatt_tests
 from services.transform_service import (
@@ -112,42 +112,86 @@ def execute_ingest_job(job: dict):
         intro = introspect_schema(src)
         schema_tables = {t["tableName"]: t for t in intro.get("tables", [])}
 
-        # Include explicitly mapped tables first, then automatically merge remaining
-        # discovered tables (up to 25 total) so CAATT Engine receives full DB coverage
-        # without requiring manual CAATT mappings in Data Source UI.
+        # Per-table explicit row limits (highest positive limit across mappings of the same table)
+        source_max_rows = None
+        try:
+            raw_src_limit = src.get("max_rows_per_sync")
+            if raw_src_limit is not None and int(raw_src_limit) > 0:
+                source_max_rows = int(raw_src_limit)
+        except (TypeError, ValueError):
+            source_max_rows = None
+
+        table_explicit_limits = {}
+        for m in active_mappings:
+            tname = m.get("tableName")
+            if not tname:
+                continue
+            raw_lim = m.get("rowLimit") if m.get("rowLimit") is not None else m.get("row_limit")
+            try:
+                parsed_lim = int(raw_lim) if raw_lim is not None else 0
+            except (TypeError, ValueError):
+                parsed_lim = 0
+            if parsed_lim > 0:
+                table_explicit_limits[tname] = max(table_explicit_limits.get(tname, 0), parsed_lim)
+
         tables_to_ingest = []
         queued_table_names = set()
-        for m in active_mappings:
-            tbl_name = m["tableName"]
-            if tbl_name in queued_table_names:
-                continue
-            queued_table_names.add(tbl_name)
-            table_meta = schema_tables.get(tbl_name, {})
-            tables_to_ingest.append({
-                "mapping": m,
-                "tableName": tbl_name,
-                "columns": [c["name"] for c in table_meta.get("columns", [])],
-                "primaryKeys": table_meta.get("primaryKeys", []),
-                "suggestedWm": table_meta.get("suggestedWatermarkColumn")
-            })
+        if active_mappings:
+            # When explicit mappings are configured, ingest ONLY those mapped tables with their
+            # exact per-table row limits so unmapped tables never inflate pulled record counts.
+            for m in active_mappings:
+                tbl_name = m["tableName"]
+                if tbl_name in queued_table_names:
+                    continue
+                queued_table_names.add(tbl_name)
+                table_meta = schema_tables.get(tbl_name, {})
+                tables_to_ingest.append({
+                    "mapping": m,
+                    "tableName": tbl_name,
+                    "columns": [c["name"] for c in table_meta.get("columns", [])],
+                    "primaryKeys": table_meta.get("primaryKeys", []),
+                    "suggestedWm": table_meta.get("suggestedWatermarkColumn"),
+                    "sourceRowCount": int(table_meta.get("rowCount", 0) or 0),
+                    "maxRows": table_explicit_limits.get(tbl_name) or source_max_rows,
+                })
 
-        for tbl in intro.get("tables", []):
-            if len(tables_to_ingest) >= 25:
-                break
-            tbl_name = tbl["tableName"]
-            if tbl_name in queued_table_names:
-                continue
-            queued_table_names.add(tbl_name)
-            tables_to_ingest.append({
-                "mapping": {"tableName": tbl_name, "isActive": True, "targetScope": "audit_features"},
-                "tableName": tbl_name,
-                "columns": [c["name"] for c in tbl.get("columns", [])],
-                "primaryKeys": tbl.get("primaryKeys", []),
-                "suggestedWm": tbl.get("suggestedWatermarkColumn")
-            })
+            # Remove stale Silver/Gold rows belonging to tables no longer mapped for this source
+            try:
+                with engine.begin() as conn:
+                    conn.execute(text("""
+                        DELETE FROM silver.external_source_data
+                        WHERE source_id = :sid AND NOT (table_name = ANY(:tbls));
+                    """), {"sid": sid, "tbls": list(queued_table_names)})
+                    conn.execute(text("""
+                        DELETE FROM gold.fact_external_audit_data
+                        WHERE source_id = :sid AND NOT (table_name = ANY(:tbls));
+                    """), {"sid": sid, "tbls": list(queued_table_names)})
+            except Exception as cleanup_err:
+                print(f"[Worker] Notice cleaning unmapped tables for {sid}: {cleanup_err}")
+        else:
+            # No explicit mappings yet: safely cap initial discovery sync to the server tier recommendation
+            fallback_cap = source_max_rows or int(hw.get("recommended_max_rows_per_table", 25000))
+            for tbl in intro.get("tables", []):
+                if len(tables_to_ingest) >= 25:
+                    break
+                tbl_name = tbl["tableName"]
+                if tbl_name in queued_table_names:
+                    continue
+                queued_table_names.add(tbl_name)
+                tables_to_ingest.append({
+                    "mapping": {"tableName": tbl_name, "isActive": True, "targetScope": "audit_features"},
+                    "tableName": tbl_name,
+                    "columns": [c["name"] for c in tbl.get("columns", [])],
+                    "primaryKeys": tbl.get("primaryKeys", []),
+                    "suggestedWm": tbl.get("suggestedWatermarkColumn"),
+                    "sourceRowCount": int(tbl.get("rowCount", 0) or 0),
+                    "maxRows": fallback_cap,
+                })
 
         source_records = 0
+        synced_table_total = 0
         table_reports = {}
+        table_details = {}
 
         # Check if Gold CAATT transactions already exist for this source (handles prior-synced Silver backfill)
         has_gold_for_source = False
@@ -172,6 +216,7 @@ def execute_ingest_job(job: dict):
             else:
                 wm_col = raw_wm_col
             pk_cols = item["primaryKeys"]
+            source_row_count = int(item.get("sourceRowCount", 0) or 0)
 
             update_job_progress(job_id, {
                 "current_source": sname,
@@ -182,10 +227,37 @@ def execute_ingest_job(job: dict):
             # Ensure Bronze table with hypertable and immutability trigger
             target_bronze_table = ensure_bronze_table(sname, tbl_name, schema_tables.get(tbl_name, {}).get("columns", []))
 
+            # Check current active Silver rows for this specific table
+            current_silver_count = 0
+            try:
+                with engine.connect() as conn:
+                    current_silver_count = int(conn.execute(text(
+                        "SELECT COUNT(*) FROM silver.external_source_data WHERE source_id = :sid AND table_name = :tbl AND NOT is_deleted"
+                    ), {"sid": sid, "tbl": tbl_name}).scalar() or 0)
+            except Exception:
+                current_silver_count = 0
+
             # Retrieve last watermark
             last_wm, last_pk = get_table_watermark(sid, target_bronze_table)
 
-            # Stream extract & load
+            effective_max_rows = item.get("maxRows")
+            is_bounded = effective_max_rows is not None and int(effective_max_rows) > 0
+
+            # When a per-table row limit is configured, always perform a bounded snapshot pull
+            # (resetting watermark so we never pull 0 due to a previous full sync and never creep
+            # past the limit on repeated syncs). Also reset watermark when switching from a
+            # smaller bounded pull back to Full/Unlimited so missing rows are backfilled.
+            needs_reset = is_bounded or (
+                not is_bounded
+                and last_wm is not None
+                and source_row_count > 0
+                and current_silver_count < source_row_count
+            )
+            if needs_reset:
+                reset_table_watermark(sid, target_bronze_table)
+                last_wm, last_pk = None, None
+
+            # Stream extract & load (respecting custom per-table row limit)
             extractor = stream_extract_table(
                 src=src,
                 table_name=tbl_name,
@@ -194,7 +266,8 @@ def execute_ingest_job(job: dict):
                 last_wm_val=last_wm,
                 last_pk_val=last_pk,
                 pk_cols=pk_cols,
-                chunk_size=chunk_size
+                chunk_size=chunk_size,
+                max_rows=effective_max_rows if is_bounded else None,
             )
 
             records_loaded, batch_ids = stream_load_to_bronze(
@@ -206,27 +279,39 @@ def execute_ingest_job(job: dict):
                 wm_col=wm_col
             )
 
+            if is_bounded:
+                # Record exact bounded snapshot count in watermark table (never cumulative)
+                commit_table_watermark(
+                    sid,
+                    target_bronze_table,
+                    wm_col or "__bounded_limit__",
+                    None,
+                    None,
+                    records_loaded,
+                    replace_total=True,
+                )
+
             source_records += records_loaded
-            table_reports[tbl_name] = records_loaded
 
-            # Run set-based transformations when new rows loaded, Silver is empty for this table,
-            # or Gold needs canonical backfill (recovers cleanly from prior watermark advances)
-            has_silver_for_table = False
-            try:
-                with engine.connect() as conn:
-                    has_silver_for_table = conn.execute(text(
-                        "SELECT 1 FROM silver.external_source_data WHERE source_id = :sid AND table_name = :tbl AND NOT is_deleted LIMIT 1"
-                    ), {"sid": sid, "tbl": tbl_name}).fetchone() is not None
-            except Exception:
-                pass
-
-            if run_transform and (records_loaded > 0 or not has_silver_for_table or not has_gold_for_source):
+            # Run set-based transformations; for bounded pulls, atomically replace Silver/Gold
+            # for this table using strictly the freshly pulled batch_ids (Bronze stays immutable).
+            has_silver_for_table = current_silver_count > 0
+            if run_transform and (records_loaded > 0 or is_bounded or not has_silver_for_table or not has_gold_for_source):
                 update_job_progress(job_id, {
                     "current_source": sname,
                     "current_table": tbl_name,
                     "status": "transforming"
                 })
-                if records_loaded > 0 or not has_silver_for_table:
+                if is_bounded:
+                    transform_source_bronze_to_silver(
+                        engine, sid, sname, tbl_name, mapping, None,
+                        batch_ids=batch_ids, replace_existing=True
+                    )
+                    transform_source_silver_to_gold(
+                        engine, sid, sname, tbl_name, mapping, replace_existing=True
+                    )
+                    feed_ai_training_pool(engine, sid, sname, tbl_name, mapping)
+                elif records_loaded > 0 or not has_silver_for_table:
                     transform_source_bronze_to_silver(engine, sid, sname, tbl_name, mapping, None)
                     transform_source_silver_to_gold(engine, sid, sname, tbl_name, mapping)
                     feed_ai_training_pool(engine, sid, sname, tbl_name, mapping)
@@ -236,21 +321,27 @@ def execute_ingest_job(job: dict):
                         canonical_entity=(mapping.get("canonicalEntity") or "")
                     )
 
-        effective_records = source_records
-        try:
-            with engine.connect() as conn:
-                silver_count = conn.execute(text(
-                    "SELECT COUNT(*) FROM silver.external_source_data WHERE source_id = :sid AND NOT is_deleted"
-                ), {"sid": sid}).scalar()
-                wm_sum = conn.execute(text(
-                    "SELECT COALESCE(SUM(total_records_synced), 0) FROM ops.sync_watermarks WHERE source_id = :sid"
-                ), {"sid": sid}).scalar()
-                if int(silver_count or 0) > 0:
-                    effective_records = max(int(source_records or 0), int(silver_count or 0))
-                else:
-                    effective_records = max(int(source_records or 0), int(wm_sum or 0))
-        except Exception:
-            pass
+            # Query exact active Silver count for this table after transformation
+            table_silver_after = records_loaded
+            try:
+                with engine.connect() as conn:
+                    table_silver_after = int(conn.execute(text(
+                        "SELECT COUNT(*) FROM silver.external_source_data WHERE source_id = :sid AND table_name = :tbl AND NOT is_deleted"
+                    ), {"sid": sid, "tbl": tbl_name}).scalar() or 0)
+            except Exception:
+                pass
+
+            table_effective_count = records_loaded if is_bounded else (table_silver_after or records_loaded)
+            synced_table_total += table_effective_count
+            table_reports[tbl_name] = table_effective_count
+            table_details[tbl_name] = {
+                "pulled_rows": records_loaded,
+                "synced_rows": table_silver_after,
+                "row_limit": int(effective_max_rows) if is_bounded else 0,
+                "source_total_rows": source_row_count,
+            }
+
+        effective_records = synced_table_total
 
         # Automatically execute CAATT Engine tests for this connected source
         caatt_error = None
@@ -272,13 +363,13 @@ def execute_ingest_job(job: dict):
 
         total_records_overall += effective_records
 
-        # Update source synced status
+        # Update source synced status with exact active synced record count
         with engine.connect() as conn:
             conn.execute(text("""
                 UPDATE bronze.registered_sources 
-                SET status = 'synced', last_sync_at = NOW(), records_synced = GREATEST(COALESCE(records_synced, 0) + :new_count, :eff_count), updated_at = NOW()
+                SET status = 'synced', last_sync_at = NOW(), records_synced = :eff_count, updated_at = NOW()
                 WHERE source_id = :sid;
-            """), {"new_count": source_records, "eff_count": effective_records, "sid": sid})
+            """), {"eff_count": effective_records, "sid": sid})
             conn.commit()
 
         results_summary.append({
@@ -287,6 +378,7 @@ def execute_ingest_job(job: dict):
             "records": effective_records,
             "new_records": source_records,
             "tables": table_reports,
+            "table_details": table_details,
             "caatt_error": caatt_error,
         })
 

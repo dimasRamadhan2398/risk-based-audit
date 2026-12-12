@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from core.db import engine, cbs_engine, SSL_MODES
+from core.hardware import get_hardware_profile
 from core.migrations import run_migrations
 
 API_KEY = os.getenv("API_KEY", "dev-api-key")
@@ -165,6 +166,7 @@ def health():
         except Exception:
             pass
 
+    hw = get_hardware_profile()
     return {
         "status": "ok" if db_ok else "degraded",
         "service": "auditsphere-data-hub-api",
@@ -172,6 +174,7 @@ def health():
         "schemas": schemas,
         # Capability signal (additive): lets master-service verify this Data Hub
         # understands per-source ssl_mode before relying on verify-ca/verify-full.
-        "features": ["ssl_mode"],
+        "features": ["ssl_mode", "row_limit", "server_capacity"],
         "ssl_modes": list(SSL_MODES),
+        "hardware_profile": hw["profile"],
     }

@@ -16,6 +16,7 @@ export interface DataSourceItem {
   status?: string;
   syncSchedule?: string;
   sync_schedule?: string;
+  maxRowsPerSync?: number;
   records_synced?: number;
   last_sync_at?: string;
   lastSyncedAt?: string;

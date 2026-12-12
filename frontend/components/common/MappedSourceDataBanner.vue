@@ -320,7 +320,7 @@ const fetchMappedData = async () => {
 
   isLoading.value = true
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 4000)
+  const timeoutId = setTimeout(() => controller.abort(), 10000)
 
   const isMainQaDashboard = currentModuleInfo.value.actionType === 'qar_dashboard'
 
@@ -352,11 +352,19 @@ const fetchMappedData = async () => {
   }
 
   if (apiRecords && apiRecords.length > 0) {
-    mappedRecords.value = apiRecords.map(r => ({
-      ...r,
-      total_rows: Number(r.total_rows || r.profile?.total_rows || r.sample_records?.length || 0),
-      sample_records: Array.isArray(r.sample_records) ? r.sample_records : [],
-    }))
+    mappedRecords.value = apiRecords.map(r => {
+      const pulled = Number(r.pulled_rows || r.profile?.pulled_rows || r.total_rows || r.profile?.total_rows || r.sample_records?.length || 0)
+      const sourceTotal = Number(r.source_total_rows || r.profile?.source_total_rows || r.total_rows || r.profile?.total_rows || pulled)
+      return {
+        ...r,
+        source_total_rows: sourceTotal,
+        pulled_rows: pulled,
+        synced_rows: Number(r.synced_rows || 0),
+        total_rows: pulled,
+        effective_row_limit: Number(r.effective_row_limit || r.row_limit || r.profile?.row_limit || 0),
+        sample_records: Array.isArray(r.sample_records) ? r.sample_records : [],
+      }
+    })
     if (selectedTableIndex.value >= mappedRecords.value.length) {
       selectedTableIndex.value = 0
     }
@@ -407,6 +415,8 @@ const fetchMappedData = async () => {
             target_module: m.targetModule || currentModuleInfo.value.module,
             audit_field: m.auditField || 'id',
             total_rows: 0,
+            row_limit: Number((m as any).rowLimit || 0),
+            effective_row_limit: Number((m as any).rowLimit || (src as any).maxRowsPerSync || 0),
             data_hub_unavailable: true,
             sample_records: [],
           })
@@ -457,9 +467,28 @@ const previewColumns = computed(() => {
   return Object.keys(selectedMapping.value.sample_records[0] || {})
 })
 
-const getRecordPopulationCount = (item?: MappedRecord | null): number => {
+const getRecordSourceTotalCount = (item?: MappedRecord | null): number => {
   if (!item) return 0
-  return Number(item.profile?.total_rows || item.total_rows || item.sample_records?.length || 0)
+  return Number(item.source_total_rows || item.profile?.source_total_rows || item.total_rows || item.profile?.total_rows || item.sample_records?.length || 0)
+}
+
+const getRecordPulledCount = (item?: MappedRecord | null): number => {
+  if (!item) return 0
+  return Number(item.pulled_rows || item.profile?.pulled_rows || item.total_rows || item.profile?.total_rows || item.sample_records?.length || 0)
+}
+
+const getRecordSyncedCount = (item?: MappedRecord | null): number => {
+  if (!item) return 0
+  return Number(item.synced_rows || 0)
+}
+
+const getRecordEffectiveLimit = (item?: MappedRecord | null): number => {
+  if (!item) return 0
+  return Number(item.effective_row_limit || item.row_limit || item.profile?.row_limit || 0)
+}
+
+const getRecordPopulationCount = (item?: MappedRecord | null): number => {
+  return getRecordPulledCount(item)
 }
 
 // ─── Strategic Audit Plan Modal Confirmation Handler ──────────────────────────
@@ -2047,6 +2076,22 @@ const handleExecuteFeatureAction = async (item: MappedRecord) => {
             >
               {{ t('mappedSourceBanner.dataHubOffline') }}
             </UBadge>
+            <UBadge
+              v-if="getRecordEffectiveLimit(activeRecord) > 0"
+              color="info"
+              variant="subtle"
+              size="sm"
+            >
+              Batas Custom: {{ getRecordEffectiveLimit(activeRecord).toLocaleString('id-ID') }} baris
+            </UBadge>
+            <UBadge
+              v-else
+              color="neutral"
+              variant="outline"
+              size="sm"
+            >
+              Penuh (Semua Baris)
+            </UBadge>
           </div>
 
           <p class="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted">
@@ -2066,23 +2111,91 @@ const handleExecuteFeatureAction = async (item: MappedRecord) => {
         />
       </div>
 
-      <!-- Stats -->
-      <dl class="mx-4 mt-4 grid grid-cols-2 divide-x divide-default overflow-hidden rounded-lg border border-default sm:mx-5">
+      <!-- Stats: Pulled from DB vs Synced in Data Hub vs Ready in Feature -->
+      <dl class="mx-4 mt-4 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-default overflow-hidden rounded-lg border border-default sm:mx-5">
         <div class="px-3.5 py-2.5">
-          <dt class="text-xs text-muted">{{ t('mappedSourceBanner.totalPopulation') }}</dt>
+          <dt class="text-xs text-muted">Data Ditarik dari Database</dt>
           <dd class="mt-0.5 text-base font-semibold tabular-nums text-highlighted">
-            {{ getRecordPopulationCount(activeRecord).toLocaleString('id-ID') }}
+            {{ getRecordPulledCount(activeRecord).toLocaleString('id-ID') }}
             <span class="text-xs font-normal text-muted">{{ t('mappedSourceBanner.rowsUnit') }}</span>
           </dd>
+          <p class="mt-0.5 text-[11px] text-muted tabular-nums">
+            <template v-if="getRecordEffectiveLimit(activeRecord) > 0 && getRecordSourceTotalCount(activeRecord) > getRecordPulledCount(activeRecord)">
+              dari {{ getRecordSourceTotalCount(activeRecord).toLocaleString('id-ID') }} populasi DB ({{ Math.round((getRecordPulledCount(activeRecord) / Math.max(1, getRecordSourceTotalCount(activeRecord))) * 100) }}%)
+            </template>
+            <template v-else>
+              dari {{ getRecordSourceTotalCount(activeRecord).toLocaleString('id-ID') }} total populasi DB
+            </template>
+          </p>
         </div>
         <div class="px-3.5 py-2.5">
-          <dt class="text-xs text-muted">{{ t('mappedSourceBanner.sampleRecords') }}</dt>
+          <dt class="text-xs text-muted">Tersinkron di Data Hub</dt>
+          <dd class="mt-0.5 text-base font-semibold tabular-nums text-highlighted">
+            {{ getRecordSyncedCount(activeRecord).toLocaleString('id-ID') }}
+            <span class="text-xs font-normal text-muted">{{ t('mappedSourceBanner.rowsUnit') }}</span>
+          </dd>
+          <p
+            class="mt-0.5 text-[11px]"
+            :class="getRecordSyncedCount(activeRecord) > 0 && getRecordSyncedCount(activeRecord) === getRecordPulledCount(activeRecord)
+              ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+              : 'text-muted'"
+          >
+            <template v-if="getRecordSyncedCount(activeRecord) > 0 && getRecordSyncedCount(activeRecord) === getRecordPulledCount(activeRecord)">
+              ✓ Terverifikasi sesuai batas
+            </template>
+            <template v-else-if="getRecordSyncedCount(activeRecord) > 0">
+              Data aktif di Data Hub Silver
+            </template>
+            <template v-else>
+              Klik Sync Now di Data Source
+            </template>
+          </p>
+        </div>
+        <div class="px-3.5 py-2.5">
+          <dt class="text-xs text-muted">Siap Diproses di Fitur Ini</dt>
           <dd class="mt-0.5 text-base font-semibold tabular-nums text-highlighted">
             {{ (activeRecord.sample_records?.length || 0).toLocaleString('id-ID') }}
-            <span class="text-xs font-normal text-muted">{{ t('mappedSourceBanner.sampleRecordsHint') }}</span>
+            <span class="text-xs font-normal text-muted">{{ t('mappedSourceBanner.rowsUnit') }}</span>
           </dd>
+          <p class="mt-0.5 text-[11px] text-muted tabular-nums">
+            <template v-if="(activeRecord.sample_records?.length || 0) >= getRecordPulledCount(activeRecord) && getRecordPulledCount(activeRecord) > 0">
+              ✓ 100% baris tarikan dimuat
+            </template>
+            <template v-else-if="getRecordPulledCount(activeRecord) > (activeRecord.sample_records?.length || 0)">
+              Sampel aktif dari {{ getRecordPulledCount(activeRecord).toLocaleString('id-ID') }} baris ditarik
+            </template>
+            <template v-else>
+              {{ t('mappedSourceBanner.sampleRecordsHint') }}
+            </template>
+          </p>
         </div>
       </dl>
+
+      <!-- Pull Verification Notice -->
+      <div
+        v-if="!activeRecord.data_hub_unavailable && getRecordPulledCount(activeRecord) > 0"
+        class="mx-4 mt-3 sm:mx-5 flex items-start gap-2 rounded-lg border border-blue-200/80 dark:border-blue-900/50 bg-blue-50/60 dark:bg-blue-950/20 px-3 py-2 text-xs text-blue-900 dark:text-blue-200"
+      >
+        <UIcon name="i-lucide-check-circle-2" class="size-4 shrink-0 text-blue-600 dark:text-blue-400 mt-0.5" />
+        <p class="leading-relaxed">
+          <template v-if="getRecordEffectiveLimit(activeRecord) > 0">
+            <strong>Verifikasi Penarikan:</strong> Sebanyak
+            <strong class="font-mono">{{ getRecordPulledCount(activeRecord).toLocaleString('id-ID') }} baris</strong>
+            benar-benar ditarik dari database (total populasi tabel
+            <code class="font-mono">{{ activeRecord.table_name }}</code>:
+            {{ getRecordSourceTotalCount(activeRecord).toLocaleString('id-ID') }} baris) sesuai batas custom
+            <strong class="font-mono">{{ getRecordEffectiveLimit(activeRecord).toLocaleString('id-ID') }} baris</strong>.
+            <template v-if="getRecordSyncedCount(activeRecord) > 0 && getRecordSyncedCount(activeRecord) !== getRecordPulledCount(activeRecord)">
+              (Data Hub saat ini menyimpan {{ getRecordSyncedCount(activeRecord).toLocaleString('id-ID') }} baris &mdash; klik <em>Sync Now</em> di Settings &rarr; Data Source untuk menyelaraskan).
+            </template>
+          </template>
+          <template v-else>
+            <strong>Verifikasi Penarikan:</strong> Menarik seluruh
+            <strong class="font-mono">{{ getRecordPulledCount(activeRecord).toLocaleString('id-ID') }} baris</strong>
+            dari tabel <code class="font-mono">{{ activeRecord.table_name }}</code> (mode penuh tanpa pembatasan baris).
+          </template>
+        </p>
+      </div>
 
       <!-- Incompatibility / unsupported warning -->
       <UAlert

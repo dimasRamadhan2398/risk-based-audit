@@ -83,6 +83,7 @@ export interface MappingToImport {
   targetScope: string
   targetModule: string
   auditField?: string
+  rowLimit?: number
   isActive?: boolean
   anomalyRules?: string[]
   customRules?: any[]
@@ -151,7 +152,7 @@ export function useMappedDataImporter() {
   }
 
   const importAllForConnection = async (params: {
-    connection: { id: string; name: string }
+    connection: { id: string; name: string; maxRowsPerSync?: number }
     mappings: MappingToImport[]
     schemaTables?: TableCompatibilityInput[]
   }): Promise<BulkImportSummary> => {
@@ -184,13 +185,19 @@ export function useMappedDataImporter() {
     // Fetch mapped-records per unique (targetModule, targetScope) for auto-importable mappings
     const mappedRecordsCache = new Map<string, MappedRecordInput[]>()
 
-    const fetchRecordsForModule = async (targetModule: string, targetScope: string): Promise<MappedRecordInput[]> => {
-      const cacheKey = `${targetScope}::${targetModule}`
+    const fetchRecordsForModule = async (
+      targetModule: string,
+      targetScope: string,
+      rowLimit?: number
+    ): Promise<MappedRecordInput[]> => {
+      const normalizedLimit = rowLimit && Number(rowLimit) > 0 ? Math.min(2000, Math.floor(Number(rowLimit))) : 0
+      const cacheKey = `${targetScope}::${targetModule}::${normalizedLimit}`
       if (mappedRecordsCache.has(cacheKey)) {
         return mappedRecordsCache.get(cacheKey)!
       }
       try {
-        const url = `${masterBaseUrl}/data-sources/mapped-records?target_module=${encodeURIComponent(targetModule)}&target_scope=${encodeURIComponent(targetScope)}&source_id=${encodeURIComponent(connection.id)}`
+        const limitQuery = normalizedLimit > 0 ? `&limit=${normalizedLimit}` : ''
+        const url = `${masterBaseUrl}/data-sources/mapped-records?target_module=${encodeURIComponent(targetModule)}&target_scope=${encodeURIComponent(targetScope)}&source_id=${encodeURIComponent(connection.id)}${limitQuery}`
         const res = await $fetch<{ success?: boolean; data?: MappedRecordInput[] }>(url)
         const list = Array.isArray(res?.data) ? res.data : []
         mappedRecordsCache.set(cacheKey, list)
@@ -296,10 +303,24 @@ export function useMappedDataImporter() {
 
         // 3. Auto-importable modules — fetch real mapped record payload from Data Hub via master-service
         try {
-          const records = await fetchRecordsForModule(mapping.targetModule, mapping.targetScope)
-          const record = records.find(
+          const effectiveRowLimit =
+            mapping.rowLimit && Number(mapping.rowLimit) > 0
+              ? Math.floor(Number(mapping.rowLimit))
+              : connection.maxRowsPerSync && Number(connection.maxRowsPerSync) > 0
+                ? Math.floor(Number(connection.maxRowsPerSync))
+                : 0
+          const records = await fetchRecordsForModule(mapping.targetModule, mapping.targetScope, effectiveRowLimit)
+          const rawRecord = records.find(
             r => (r.table_name || '').trim().toLowerCase() === mapping.tableName.trim().toLowerCase()
           )
+          const record =
+            rawRecord && effectiveRowLimit > 0 && Array.isArray(rawRecord.sample_records) && rawRecord.sample_records.length > effectiveRowLimit
+              ? {
+                  ...rawRecord,
+                  effective_row_limit: effectiveRowLimit,
+                  sample_records: rawRecord.sample_records.slice(0, effectiveRowLimit),
+                }
+              : rawRecord
 
           if (!record || (!record.sample_records?.length && !record.total_rows && !record.profile?.total_rows)) {
             const item: MappingImportResultItem = {
