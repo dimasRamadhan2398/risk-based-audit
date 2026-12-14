@@ -43,8 +43,9 @@ func viewerTestEngine(t *testing.T) *gin.Engine {
 	}
 	engine := gin.New()
 	engine.Use(gin.RecoveryWithWriter(io.Discard))
-	ctrl := controllers.NewControllerRegistry(services.NewServiceRegistry(db, nil, nil, services.OrgOptions{}), validations.New())
-	RegisterRoutes(engine, ctrl, db, middleware.NewAuthMiddleware(viewerTestSecret), nil, OrgRouteOptions{})
+	svc := services.NewServiceRegistry(db, nil, nil, services.OrgOptions{})
+	ctrl := controllers.NewControllerRegistry(svc, validations.New())
+	RegisterRoutes(engine, ctrl, svc, db, middleware.NewAuthMiddleware(viewerTestSecret), nil, OrgRouteOptions{})
 	return engine
 }
 

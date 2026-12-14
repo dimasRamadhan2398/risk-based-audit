@@ -107,6 +107,34 @@ func TestReportWritesAllowList(t *testing.T) {
 		nonWriters)
 }
 
+var masterImportWriteRoutes = []routeCase{
+	{"POST", "/api/v1/master-imports/modules/master.region/inspect"},
+	{"POST", "/api/v1/master-imports/modules/master.region/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.company/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.location/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.job_role/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.department/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.employee/preview"},
+	{"POST", "/api/v1/master-imports/modules/master.region/mappings"},
+	{"PUT", "/api/v1/master-imports/mappings/x"},
+	{"DELETE", "/api/v1/master-imports/mappings/x"},
+	{"POST", "/api/v1/master-imports/jobs/x/commit"},
+}
+
+func TestMasterImportWritesAllowList(t *testing.T) {
+	checkWrites(t, masterImportWriteRoutes,
+		roleSet{
+			"ADMIN": {"ADMIN"}, "admin lower": {"admin"},
+			"AUDITOR": {"AUDITOR"}, "auditor lower": {"auditor"},
+			"ADMIN+VIEWER": {"ADMIN", "VIEWER"}, "AUDITOR+VIEWER": {"AUDITOR", "VIEWER"},
+		},
+		roleSet{
+			"VIEWER": {"VIEWER"}, "AUDITEE": {"AUDITEE"}, "DEPARTMENT_HEAD": {"DEPARTMENT_HEAD"},
+			"EXECUTIVE": {"EXECUTIVE"}, "CHIEF_AUDIT_EXECUTIVE": {"CHIEF_AUDIT_EXECUTIVE"},
+			"AUDIT_MANAGER": {"AUDIT_MANAGER"}, "unknown role": {"Administrator"}, "no roles": {},
+		})
+}
+
 // Reads are unchanged: every role except VIEWER-only still reads.
 func TestReadsUnchanged(t *testing.T) {
 	engine := viewerTestEngine(t)
@@ -160,6 +188,24 @@ func TestEveryWriteRouteRefusesNonWriters(t *testing.T) {
 			for name, tok := range tokens {
 				if c := doViewerReq(engine, r.Method, "/api/v1/org-levels", tok); c != http.StatusNotFound {
 					t.Errorf("%s %s %s = %d, want 404 (org structure not enabled)", name, r.Method, r.Path, c)
+				}
+			}
+			continue
+		}
+		// Master imports allow ADMIN and AUDITOR by product decision (tested in
+		// TestMasterImportWritesAllowList); AUDITEE and DEPARTMENT_HEAD must
+		// still be refused.
+		if strings.HasPrefix(r.Path, "/api/v1/master-imports") {
+			seen++
+			path := r.Path
+			for _, seg := range strings.Split(r.Path, "/") {
+				if strings.HasPrefix(seg, ":") {
+					path = strings.ReplaceAll(path, seg, "x")
+				}
+			}
+			for _, role := range []string{"AUDITEE", "DEPARTMENT_HEAD"} {
+				if c := doViewerReq(engine, r.Method, path, tokens[role]); c != http.StatusForbidden {
+					t.Errorf("%s %s %s = %d, want 403", role, r.Method, r.Path, c)
 				}
 			}
 			continue

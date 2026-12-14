@@ -12,6 +12,7 @@ import (
 	"master-service/pkg/database/orgstructure"
 	"master-service/pkg/database/regions"
 	"master-service/pkg/database/seeders"
+	"master-service/pkg/importer"
 	"master-service/pkg/logger"
 	"master-service/services"
 
@@ -229,6 +230,9 @@ func migrateAll(db *gorm.DB) error {
 	if err := regions.Migrate(db); err != nil {
 		return err
 	}
+	if err := importer.NewGormStore(db).Migrate(); err != nil {
+		return fmt.Errorf("importer: %w", err)
+	}
 	flexible := cfg != nil && cfg.OrgStructure.FlexibleRequested()
 	if flexible {
 		fmt.Println("ORG_STRUCTURE_MODE=flexible: applying org structure schema")
@@ -397,6 +401,8 @@ func normalizeAnnualPlanStatuses(db *gorm.DB) error {
 
 func dropAllTables(db *gorm.DB) error {
 	return db.Migrator().DropTable(
+		&importer.Job{},
+		&importer.MappingProfile{},
 		&models.LocationCompany{},
 		&models.OfficeLevel{},
 		&models.DataSourceActivityLog{},

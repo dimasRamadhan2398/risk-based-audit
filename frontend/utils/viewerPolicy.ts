@@ -54,6 +54,7 @@ export function isMasterDataPath(path: string): boolean {
 export function isViewerBlockedPath(path: string): boolean {
   const p = (path || '').split('?')[0]!.replace(/\/+$/, '')
   if (isMasterDataPath(p)) return true
+  if (isImportCenterPath(p)) return true
   if (p === '/import-working-paper' || p.startsWith('/import-working-paper/')) return true
   if (p === '/audit-assignment/upload') return true
   return /\/(upload|import)(-[a-z-]+)?$/.test(p)
@@ -66,6 +67,13 @@ export function isViewerBlockedPath(path: string): boolean {
  */
 /** Master data writes: companies, business units, departments, employees, job roles, locations, vision-mission-goals. */
 export const MASTER_DATA_WRITE_ROLES = ['ADMIN']
+/** Import Center / Excel Data Import (ADMIN and AUDITOR; VIEWER is always blocked). */
+export const IMPORT_DATA_ROLES = ['ADMIN', 'AUDITOR']
+/** Import Center route (/import-center). */
+export function isImportCenterPath(path: string): boolean {
+  const p = (path || '').split('?')[0]!.replace(/\/+$/, '')
+  return p === '/import-center' || p.startsWith('/import-center/')
+}
 /** QA reports and consulting services writes (add, edit, delete, import, upload). */
 export const QA_CONSULTING_WRITE_ROLES = ['ADMIN', 'EXECUTIVE', 'CHIEF_AUDIT_EXECUTIVE', 'AUDIT_MANAGER']
 /** Audit universe edits on everything (establish, sync from master, add, rename, remove). */

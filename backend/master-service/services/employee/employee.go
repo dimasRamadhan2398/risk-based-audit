@@ -63,6 +63,11 @@ func NewEmployeeServiceWithAccess(employeeRepo repo.IEmployeeRepository, account
 	return &EmployeeService{employeeRepo: employeeRepo, accounts: accounts, jobRoles: jobRoles}
 }
 
+// AccountsConfigured reports whether auth-service login provisioning is wired.
+func (s *EmployeeService) AccountsConfigured() bool {
+	return s.accounts != nil
+}
+
 // Pagination limits for the employee list. An out-of-range page_size is clamped
 // rather than rejected, so a caller asking for "everything" still gets a page.
 const (
@@ -204,7 +209,7 @@ func (s *EmployeeService) Create(ctx *base.BaseService, employee *models.Employe
 		employee.LevelGrade = defaultLevelGrade
 	}
 
-	needsAccount := !s.skipAccounts
+	needsAccount := !s.skipAccounts && !employee.SkipLoginAccount
 	if needsAccount {
 		if err := s.checkLoginAccountPreflight(employee.Email, employee.AccessRole); err != nil {
 			return nil, err

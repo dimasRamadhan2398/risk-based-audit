@@ -15,6 +15,7 @@ import (
 // trimmed name, nothing fuzzier: an unrecognised spelling is refused.
 const (
 	RoleAdmin               = "ADMIN"
+	RoleAuditor             = "AUDITOR"
 	RoleExecutive           = "EXECUTIVE"
 	RoleChiefAuditExecutive = "CHIEF_AUDIT_EXECUTIVE"
 	RoleAuditManager        = "AUDIT_MANAGER"

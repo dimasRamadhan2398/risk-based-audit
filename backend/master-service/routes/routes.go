@@ -27,7 +27,7 @@ import (
 )
 
 // RegisterRoutes wires all HTTP routes for the master-service.
-func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegistry, db *gorm.DB, authMiddleware *middleware.AuthMiddleware, domainEvents *kafka.DomainPublisher, org OrgRouteOptions) {
+func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegistry, svc services.IServiceRegistry, db *gorm.DB, authMiddleware *middleware.AuthMiddleware, domainEvents *kafka.DomainPublisher, org OrgRouteOptions) {
 	// Unauthenticated on purpose, and before the API group: Kong's active
 	// healthcheck sends no token.
 	router.GET("/health", func(c *gin.Context) {
@@ -673,6 +673,9 @@ func RegisterRoutes(router *gin.Engine, controller controllers.IControllerRegist
 		vmgs.PUT("/:id", controller.GetVisionMissionGoals().Update)
 		vmgs.DELETE("/:id", controller.GetVisionMissionGoals().Delete)
 	}
+
+	// Excel Data Import (Stage 1 foundation)
+	registerImportRoutes(api, db, svc)
 
 	// Data Sources routes
 	ds := api.Group("/data-sources")

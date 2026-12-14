@@ -141,7 +141,7 @@ func runServe(cmd *cobra.Command, args []string) error {
 		middleware.CORSMiddleware(),
 		middleware.ResponseCache(),
 	)
-	routes.RegisterRoutes(router, controllerRegistry, db, authMiddleware, domainEvents, orgRoutes)
+	routes.RegisterRoutes(router, controllerRegistry, serviceRegistry, db, authMiddleware, domainEvents, orgRoutes)
 
 	if err := services.EnsureDataSourceSyncColumns(db); err != nil {
 		logger.Warn("failed to ensure data source sync schedule columns", zap.Error(err))

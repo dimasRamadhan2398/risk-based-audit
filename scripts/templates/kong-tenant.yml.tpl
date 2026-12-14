@@ -241,6 +241,9 @@ services:
           - /api/v1/tenant-config
           - /api/v1/org-levels
 
+          # Excel Data Import
+          - /api/v1/master-imports
+
         strip_path: false
 
   # ===========================================================================

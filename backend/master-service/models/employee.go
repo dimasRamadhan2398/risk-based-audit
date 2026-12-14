@@ -53,6 +53,10 @@ type Employee struct {
 	// the new account on create. Empty = use the job role's default_access_role.
 	// Never stored.
 	AccessRole string `gorm:"-" json:"access_role,omitempty"`
+
+	// SkipLoginAccount skips auth-service provisioning on Create for bulk imports
+	// when requested in-process. Ignored by JSON binding (json:"-").
+	SkipLoginAccount bool `gorm:"-" json:"-"`
 }
 
 // EmployeeAccount is the login account linked to an employee at creation time.

@@ -19,6 +19,13 @@ var (
 		middleware.RoleChiefAuditExecutive,
 		middleware.RoleAuditManager,
 	}
+
+	// importWriters: Excel data import endpoints (preview, commit).
+	// Product decision: ADMIN and AUDITOR may import; VIEWER is blocked by DenyViewer.
+	importWriters = []string{
+		middleware.RoleAdmin,
+		middleware.RoleAuditor,
+	}
 )
 
 // Data sources are deliberately not listed: their write rule is undecided and

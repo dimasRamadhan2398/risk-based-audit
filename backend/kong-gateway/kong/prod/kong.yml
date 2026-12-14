@@ -593,6 +593,16 @@ services:
 
         strip_path: false
 
+      # Excel data import (Stage 1 foundation). Kept off master-routes'
+      # proxy-cache so preview/job status and templates are never cached.
+      - name: master-import-routes
+
+        paths:
+
+          - /api/v1/master-imports
+
+        strip_path: false
+
 
   # ==========================================================
   # RISK SERVICE
