@@ -182,6 +182,9 @@ services:
       # the moment the container starts, so a client's "clean slate" instance
       # would ship pre-loaded with someone else's example risks.
       SEED_ON_BOOT: "false"
+      # Excel imports are scanned by the shared clamav service. Fails closed when unreachable.
+      CLAMAV_ADDRESS: clamav:3310
+      CLAMAV_MODE: required
     command: ["./risk", "serve"]
     networks:
       - rb_audit_network

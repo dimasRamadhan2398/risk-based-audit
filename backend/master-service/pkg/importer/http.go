@@ -192,7 +192,11 @@ func (h *handlers) template(c *gin.Context) {
 	if !ok {
 		return
 	}
-	b, err := BuildTemplate(c.Request.Context(), s, h.Limits)
+	ctx := c.Request.Context()
+	if h.EnrichContext != nil {
+		ctx = h.EnrichContext(ctx, c)
+	}
+	b, err := BuildTemplate(ctx, s, h.Limits)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, "TEMPLATE_FAILED", "The template could not be generated", nil)
 		return
@@ -304,6 +308,9 @@ func (h *handlers) inspect(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if h.EnrichContext != nil {
+		ctx = h.EnrichContext(ctx, c)
+	}
 	if h.Profiles != nil {
 		profiles, err := h.Profiles.ListProfiles(ctx, s.Module)
 		if err != nil {
@@ -563,6 +570,14 @@ func (h *handlers) visibleJob(c *gin.Context) (*Job, bool) {
 
 func (h *handlers) getJob(c *gin.Context) {
 	if job, ok := h.visibleJob(c); ok {
+		if job.Report != nil {
+			if job.Report.Errors == nil {
+				job.Report.Errors = []CellError{}
+			}
+			if job.Report.Rows == nil {
+				job.Report.Rows = []RowResult{}
+			}
+		}
 		respond(c, http.StatusOK, job)
 	}
 }

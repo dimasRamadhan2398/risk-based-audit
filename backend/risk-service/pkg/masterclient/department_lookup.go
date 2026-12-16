@@ -37,6 +37,11 @@ type DepartmentLookup interface {
 	LookupDepartment(ctx context.Context, id uuid.UUID) (Department, error)
 }
 
+// DepartmentLister returns every live department from master-service.
+type DepartmentLister interface {
+	ListDepartments(ctx context.Context) ([]Department, error)
+}
+
 // LookupDepartment reads GET /api/v1/departments/:id. A successful answer
 // refreshes the name cache that DepartmentName serves.
 func (c *DepartmentClient) LookupDepartment(ctx context.Context, id uuid.UUID) (Department, error) {
@@ -78,6 +83,14 @@ const maxListPages = 100
 // GET /api/v1/departments, following its pagination. Any failure is
 // ErrDepartmentsUnavailable; a partial list is never returned.
 func (c *DepartmentClient) ListDepartments(ctx context.Context) ([]Department, error) {
+	c.mu.Lock()
+	if !c.listFetchedAt.IsZero() && c.now().Sub(c.listFetchedAt) < c.ttl {
+		cp := append([]Department(nil), c.listCached...)
+		c.mu.Unlock()
+		return cp, nil
+	}
+	c.mu.Unlock()
+
 	var out []Department
 	for page := 1; page <= maxListPages; page++ {
 		q := url.Values{}
@@ -112,7 +125,11 @@ func (c *DepartmentClient) ListDepartments(ctx context.Context) ([]Department, e
 			}
 		}
 		if int64(page) >= env.Data.Pagination.TotalPages || len(env.Data.Departments) == 0 {
-			return out, nil
+			c.mu.Lock()
+			c.listCached = append([]Department(nil), out...)
+			c.listFetchedAt = c.now()
+			c.mu.Unlock()
+			return append([]Department(nil), out...), nil
 		}
 	}
 	return nil, fmt.Errorf("%w: more than %d pages of departments", ErrDepartmentsUnavailable, maxListPages)

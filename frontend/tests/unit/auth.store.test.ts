@@ -61,4 +61,45 @@ describe('Auth Store', () => {
     expect(store.token).toBeNull()
     expect(store.isAuthenticated).toBe(false)
   })
+
+  it('clears lingering auth-user cookie and localStorage when auth-token is missing in fetchUser', async () => {
+    const prevUseCookie = global.useCookie
+    const prevWindow = global.window
+    const cookies: Record<string, any> = {
+      'auth-token': null,
+      'auth-user': JSON.stringify({ id: '1', username: 'admin', roles: ['ADMIN'] })
+    }
+    const ls: Record<string, string> = {
+      'auth-user': '{"id":"1","roles":["ADMIN"]}',
+      'user': '{"id":"1","roles":["ADMIN"]}'
+    }
+    global.useCookie = vi.fn((name: string) => ({
+      get value() { return cookies[name] ?? null },
+      set value(v: any) { cookies[name] = v }
+    }))
+    global.window = {
+      localStorage: {
+        removeItem: vi.fn((k: string) => { delete ls[k] }),
+        getItem: vi.fn((k: string) => ls[k] ?? null)
+      }
+    } as any
+
+    try {
+      const store = useAuthStore()
+      store.user = { id: '1', email: 'a@b.c', fullName: 'A', roles: ['ADMIN'] } as any
+      await store.fetchUser()
+
+      expect(cookies['auth-user']).toBeNull()
+      expect(cookies['auth-token']).toBeNull()
+      expect(ls['auth-user']).toBeUndefined()
+      expect(ls['user']).toBeUndefined()
+      expect(store.user).toBeNull()
+      expect(store.token).toBeNull()
+      expect(store.isAuthenticated).toBe(false)
+      expect(store._initialized).toBe(true)
+    } finally {
+      global.useCookie = prevUseCookie
+      global.window = prevWindow
+    }
+  })
 })

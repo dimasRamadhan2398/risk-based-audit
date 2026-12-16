@@ -2,7 +2,9 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -218,5 +220,108 @@ func TestRun_BatchRowsProvidedToValidate(t *testing.T) {
 	}
 	if len(h.seenBatch) != 2 || h.seenBatch[0] != 2 || h.seenBatch[1] != 4 {
 		t.Fatalf("BatchRows = %v, want [2 4]", h.seenBatch)
+	}
+}
+
+func TestNaturalKey_OptionalBlankKeyColumn(t *testing.T) {
+	s := testSchema(newFakeHandler())
+	s.KeyColumns = []string{"code", "note"}
+
+	keyBlank, dispBlank := naturalKey(s, Row{Values: map[string]any{"code": "R-01"}})
+	if strings.Contains(dispBlank, "<nil>") || dispBlank != "R-01" {
+		t.Fatalf("display for blank optional key = %q, want %q", dispBlank, "R-01")
+	}
+	if keyBlank != "r-01\x1f" {
+		t.Fatalf("positional key for blank optional key = %q, want %q", keyBlank, "r-01\x1f")
+	}
+
+	keyFilled, dispFilled := naturalKey(s, Row{Values: map[string]any{"code": "R-01", "note": "Cabang A"}})
+	if dispFilled != "R-01 / Cabang A" || keyFilled == keyBlank {
+		t.Fatalf("filled composite key = (%q, %q)", keyFilled, dispFilled)
+	}
+}
+
+type postCommitHandler struct {
+	*fakeHandler
+	afterCalls [][]Row
+	afterErr   error
+}
+
+func (p *postCommitHandler) AfterCommit(_ context.Context, applied []Row) error {
+	cp := make([]Row, len(applied))
+	copy(cp, applied)
+	p.afterCalls = append(p.afterCalls, cp)
+	return p.afterErr
+}
+
+func TestRun_PostCommitHandlerLifecycle(t *testing.T) {
+	// 1. DryRun does NOT invoke AfterCommit.
+	h := &postCommitHandler{fakeHandler: newFakeHandler()}
+	s := testSchema(h)
+	rows := [][]any{{"T-01", "One", "ALPHA"}, {"T-02", "Two", "BETA"}}
+	if _, err := Run(context.Background(), s, parsedOf(t, s, rows), DefaultLimits(), RunOptions{DryRun: true}); err != nil {
+		t.Fatalf("dry-run failed: %v", err)
+	}
+	if len(h.afterCalls) != 0 {
+		t.Fatalf("AfterCommit called on dry-run: %d times", len(h.afterCalls))
+	}
+
+	// 2. Commit passes Create rows, then Update + Unchanged rows.
+	if _, err := Run(context.Background(), s, parsedOf(t, s, rows), DefaultLimits(), RunOptions{}); err != nil {
+		t.Fatalf("commit 1 failed: %v", err)
+	}
+	if len(h.afterCalls) != 1 || len(h.afterCalls[0]) != 2 {
+		t.Fatalf("commit 1 AfterCommit calls = %+v", h.afterCalls)
+	}
+	rows[0][1] = "One updated"
+	rep, err := Run(context.Background(), s, parsedOf(t, s, rows), DefaultLimits(), RunOptions{})
+	if err != nil {
+		t.Fatalf("commit 2 failed: %v", err)
+	}
+	if rep.Update != 1 || rep.Unchanged != 1 || len(h.afterCalls) != 2 || len(h.afterCalls[1]) != 2 {
+		t.Fatalf("commit 2 rep=%+v afterCalls=%+v", rep, h.afterCalls)
+	}
+
+	// 3. Write failure skips AfterCommit.
+	hFail := &postCommitHandler{fakeHandler: newFakeHandler()}
+	hFail.failOn = "t-02"
+	sFail := testSchema(hFail)
+	if _, err := Run(context.Background(), sFail, parsedOf(t, sFail, rows), DefaultLimits(), RunOptions{}); err == nil {
+		t.Fatal("expected row write failure")
+	}
+	if len(hFail.afterCalls) != 0 {
+		t.Fatalf("AfterCommit should not run on partial row failure, got %d", len(hFail.afterCalls))
+	}
+
+	// 4. AfterCommit error marks Stopped, records ROW_FAILED at Row 0, and returns error.
+	hErr := &postCommitHandler{fakeHandler: newFakeHandler(), afterErr: errors.New("recompute boom")}
+	sErr := testSchema(hErr)
+	repErr, err := Run(context.Background(), sErr, parsedOf(t, sErr, rows), DefaultLimits(), RunOptions{})
+	if err == nil || !repErr.Stopped || len(repErr.Errors) == 0 || repErr.Errors[0].Code != CodeRowFailed || repErr.Errors[0].Row != 0 {
+		t.Fatalf("AfterCommit error handling unexpected: err=%v rep=%+v", err, repErr)
+	}
+}
+
+func TestRun_ReportSlicesNeverSerializeAsNull(t *testing.T) {
+	h := newFakeHandler()
+	s := testSchema(h)
+	rows := [][]any{{"T-01", "Valid Row", "ALPHA"}}
+
+	for _, dry := range []bool{true, false} {
+		rep, err := Run(context.Background(), s, parsedOf(t, s, rows), DefaultLimits(), RunOptions{DryRun: dry})
+		if err != nil {
+			t.Fatalf("Run(dry=%v): %v", dry, err)
+		}
+		b, err := json.Marshal(rep)
+		if err != nil {
+			t.Fatalf("Marshal(dry=%v): %v", dry, err)
+		}
+		raw := string(b)
+		if !strings.Contains(raw, `"errors":[]`) {
+			t.Fatalf("dry=%v JSON missing empty errors array: %s", dry, raw)
+		}
+		if strings.Contains(raw, `"errors":null`) || strings.Contains(raw, `"rows":null`) {
+			t.Fatalf("dry=%v JSON contains null slice: %s", dry, raw)
+		}
 	}
 }

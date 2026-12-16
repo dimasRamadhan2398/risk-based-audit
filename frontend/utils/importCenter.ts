@@ -59,7 +59,7 @@ export function groupImportModules(
 
 export function buildInitialColumnMap(inspect: InspectResult): Record<string, number | null> {
   const map: Record<string, number | null> = {}
-  for (const sg of inspect.suggestions) {
+  for (const sg of inspect.suggestions ?? []) {
     map[sg.column_key] = typeof sg.source_index === 'number' ? sg.source_index : null
   }
   return map
@@ -93,7 +93,7 @@ export function buildMappingSpecFromInspect(
   valueMaps: Record<string, Record<string, string>>,
 ): MappingSpec {
   const headerByIdx = new Map<number, string>()
-  for (const h of inspect.headers) {
+  for (const h of inspect.headers ?? []) {
     headerByIdx.set(h.index, h.name)
   }
 
@@ -226,6 +226,14 @@ const KNOWN_IMPORT_ERROR_CODES = new Set([
   'INACTIVE_LOGIN_ACCOUNT',
   'LOGIN_EMAIL_TOO_LONG',
   'LOGIN_ACCOUNT_NOT_CONFIGURED',
+  'LOCATION_MASTER_UNAVAILABLE',
+  'DEPARTMENT_MASTER_UNAVAILABLE',
+  'WEIGHT_SUM_INVALID',
+  'COSO_COMPONENT_MISMATCH',
+  'UNIVERSE_DEPTH_EXCEEDED',
+  'FACTOR_WEIGHT_SUM_INVALID',
+  'EMPLOYEE_MASTER_UNAVAILABLE',
+  'INVALID_DATE_RANGE',
   'WRONG_TEMPLATE',
   'FILE_NOT_XLSX',
   'FILE_TOO_LARGE',

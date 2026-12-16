@@ -6,6 +6,7 @@ import (
 
 	"risk-service/models"
 	"risk-service/pkg/database"
+	"risk-service/pkg/importer"
 	"risk-service/pkg/logger"
 
 	"github.com/spf13/cobra"
@@ -121,6 +122,10 @@ func autoMigrate(db *gorm.DB) error {
 		return err
 	}
 
+	if err := importer.NewGormStore(db).Migrate(); err != nil {
+		return fmt.Errorf("importer: %w", err)
+	}
+
 	if err := prioritizeMediumUniverseYears(db); err != nil {
 		return err
 	}
@@ -206,6 +211,8 @@ func backfillAssessmentSnapshots(db *gorm.DB) error {
 
 func dropAllTables(db *gorm.DB) error {
 	return db.Migrator().DropTable(
+		&importer.Job{},
+		&importer.MappingProfile{},
 		&models.CosoPofElement{},
 		&models.CosoPointOfFocus{},
 		&models.CosoCatalogWeight{},

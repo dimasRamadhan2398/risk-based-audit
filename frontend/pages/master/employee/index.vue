@@ -88,6 +88,7 @@ watch(isAdmin, (admin) => {
 }, { immediate: true })
 
 definePageMeta({
-  layout: 'default'
+  layout: 'default',
+  middleware: 'auth'
 })
 </script>

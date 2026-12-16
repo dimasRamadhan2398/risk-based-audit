@@ -71,6 +71,11 @@
           class="w-full sm:w-56"
         />
 
+        <ImportWizardModal
+          module-id="risk.rcm"
+          size="md"
+          @imported="handleRcmImported"
+        />
         <UButton
           v-if="canWrite"
           color="primary"
@@ -1294,6 +1299,7 @@ import { getControlEffectivenessColorClass } from '~/utils/riskLevelBadge'
 import { useRiskProfileStore } from '~/stores/risk-profile'
 import { useMitigationStore } from '~/stores/mitigation-risk'
 import TableEntities from '~/components/shared/TableEntities.vue'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
 import type { RiskMitigation } from '~/types/risk'
 import { useGlobalModalStore } from '~/stores/global-modal'
 import { useToastNotification } from '~/components/shared/ToastNotification.vue'
@@ -1878,6 +1884,13 @@ const confirmDelete = async (id: string) => {
       toast.showError(rcmStore.errorMsg || err?.message || t('toasts.rcm.deleteFailed'))
     }
   }
+}
+
+const handleRcmImported = async () => {
+  await Promise.all([
+    rcmStore.fetchRCMList(),
+    rcmStore.ensureRiskSummaryData()
+  ])
 }
 </script>
 

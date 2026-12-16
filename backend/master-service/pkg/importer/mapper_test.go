@@ -255,3 +255,149 @@ func TestValidateMappingSpec(t *testing.T) {
 		t.Error("duplicate source_index must fail")
 	}
 }
+
+func TestMatchEnumSynonym_RiskCategories(t *testing.T) {
+	col := &Column{
+		Key:  "category",
+		Type: TypeEnum,
+		Enum: []string{"Financial", "Technology", "Compliance", "Governance", "Operations", "Human Resources", "Strategic"},
+	}
+	for raw, want := range map[string]string{
+		"Keuangan": "Financial",
+		"SDM":      "Human Resources",
+		"TI":       "Technology",
+	} {
+		got, _, ok := matchEnumSynonym(col, raw)
+		if !ok || got != want {
+			t.Errorf("matchEnumSynonym(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
+		}
+	}
+}
+
+func TestMapper_RiskAppetiteSynonyms(t *testing.T) {
+	threshCol := &Column{
+		Key:     "threshold_limit",
+		Header:  "Batas Ambang (Threshold)",
+		Aliases: []string{"Threshold Limit", "Threshold", "Batas Ambang", "Batas Toleransi", "Limit", "Risk Tolerance"},
+		Type:    TypeDecimal,
+	}
+	for _, hdr := range []string{"Risk Tolerance", "Batas Toleransi"} {
+		if s, _ := scoreHeaderName(hdr, threshCol); s < 0.85 {
+			t.Errorf("scoreHeaderName(%q) = %v, want >= 0.85", hdr, s)
+		}
+	}
+
+	statusCol := &Column{
+		Key:  "status",
+		Type: TypeEnum,
+		Enum: []string{"DRAFT", "SUBMITTED", "APPROVED"},
+	}
+	for raw, want := range map[string]string{
+		"Draf":      "DRAFT",
+		"Diajukan":  "SUBMITTED",
+		"Diusulkan": "SUBMITTED",
+		"Disetujui": "APPROVED",
+		"Disahkan":  "APPROVED",
+	} {
+		got, _, ok := matchEnumSynonym(statusCol, raw)
+		if !ok || got != want {
+			t.Errorf("matchEnumSynonym(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
+		}
+	}
+}
+
+func TestMapper_RCMAndCosoSynonyms(t *testing.T) {
+	ctlTypeCol := &Column{
+		Key:  "control_type",
+		Type: TypeEnum,
+		Enum: []string{"Preventive", "Detective", "Corrective"},
+	}
+	for raw, want := range map[string]string{
+		"Preventif": "Preventive",
+		"Detektif":  "Detective",
+		"Korektif":  "Corrective",
+	} {
+		got, _, ok := matchEnumSynonym(ctlTypeCol, raw)
+		if !ok || got != want {
+			t.Errorf("matchEnumSynonym(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
+		}
+	}
+
+	cosoCol := &Column{
+		Key:     "coso_component_code",
+		Header:  "Komponen COSO",
+		Aliases: []string{"COSO Component", "COSO Component Code", "Kode Komponen COSO", "Komponen COSO 2013", "COSO"},
+		Type:    TypeEnum,
+		Enum:    []string{"CE", "RA", "CA", "IC", "MA"},
+	}
+	for raw, want := range map[string]string{
+		"Control Activities":       "CA",
+		"Lingkungan Pengendalian":  "CE",
+		"Informasi dan Komunikasi": "IC",
+	} {
+		got, _, ok := matchEnumSynonym(cosoCol, raw)
+		if !ok || got != want {
+			t.Errorf("matchEnumSynonym(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
+		}
+	}
+
+	if s, _ := scoreHeaderName("Komponen COSO 2013", cosoCol); s < 0.85 {
+		t.Errorf("scoreHeaderName('Komponen COSO 2013') = %v, want >= 0.85", s)
+	}
+	desCol := &Column{
+		Key:     "design_rating",
+		Header:  "Rating Design Effectiveness",
+		Aliases: []string{"Design Rating", "Design Effectiveness Rating", "Rating Desain"},
+		Type:    TypeInt,
+	}
+	if s, _ := scoreHeaderName("Rating Desain", desCol); s < 0.85 {
+		t.Errorf("scoreHeaderName('Rating Desain') = %v, want >= 0.85", s)
+	}
+	timeCol := &Column{
+		Key:     "timeliness_weight",
+		Header:  "Bobot Timeliness (%)",
+		Aliases: []string{"Timeliness Weight", "Bobot Ketepatan Waktu"},
+		Type:    TypeDecimal,
+	}
+	if s, _ := scoreHeaderName("Bobot Ketepatan Waktu", timeCol); s < 0.85 {
+		t.Errorf("scoreHeaderName('Bobot Ketepatan Waktu') = %v, want >= 0.85", s)
+	}
+}
+
+func TestMapper_AuditUniverseTokens(t *testing.T) {
+	nameCol := &Column{
+		Key:     "name",
+		Header:  "Nama Entitas Audit",
+		Aliases: []string{"Entity Name", "Audit Entity", "Auditable Entity", "Audit Universe", "Name", "Nama Entitas"},
+		Type:    TypeString,
+	}
+	for _, hdr := range []string{"Auditable Entity", "Nama Entitas"} {
+		if s, _ := scoreHeaderName(hdr, nameCol); s < 0.85 {
+			t.Errorf("scoreHeaderName(%q) -> name = %v, want >= 0.85", hdr, s)
+		}
+	}
+
+	parentCol := &Column{
+		Key:     "parent",
+		Header:  "Entitas Induk",
+		Aliases: []string{"Parent", "Parent Entity", "Parent Universe", "Induk", "Induk Entitas"},
+		Type:    TypeString,
+	}
+	for _, hdr := range []string{"Parent Entity", "Induk Entitas"} {
+		if s, _ := scoreHeaderName(hdr, parentCol); s < 0.85 {
+			t.Errorf("scoreHeaderName(%q) -> parent = %v, want >= 0.85", hdr, s)
+		}
+	}
+
+	stdCol := &Column{
+		Key:     "standard_universe",
+		Header:  "Referensi Standard Universe",
+		Aliases: []string{"Standard Universe", "Standard Audit Universe", "Standard Entity", "Standar Universe", "Referensi Standar"},
+		Type:    TypeString,
+	}
+	for _, hdr := range []string{"Standard Universe", "Referensi Standar"} {
+		if s, _ := scoreHeaderName(hdr, stdCol); s < 0.85 {
+			t.Errorf("scoreHeaderName(%q) -> standard_universe = %v, want >= 0.85", hdr, s)
+		}
+	}
+}

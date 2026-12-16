@@ -142,6 +142,12 @@ func TestViewerEveryRiskRoute(t *testing.T) {
 			}
 		}
 		c := doViewerReq(engine, r.Method, path, viewer)
+		if strings.HasPrefix(r.Path, "/api/v1/risk-imports") {
+			if c != http.StatusForbidden {
+				t.Errorf("viewer %s %s = %d, want 403", r.Method, r.Path, c)
+			}
+			continue
+		}
 		if r.Method == "GET" && c == http.StatusForbidden {
 			t.Errorf("viewer GET %s = 403, but it is a plain read", r.Path)
 		}

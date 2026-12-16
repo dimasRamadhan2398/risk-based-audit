@@ -20,7 +20,7 @@ export const useRbac = () => {
 
   const getCurrentUser = (): any => {
     let u: any = authStore.user
-    if (!u) {
+    if (!u && !authStore._initialized) {
       try {
         const userCookie = useCookie<any>('auth-user')
         if (userCookie.value) {

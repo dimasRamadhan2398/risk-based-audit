@@ -31,7 +31,7 @@
             {{ p.name }}
           </p>
           <p class="text-xs text-gray-500 dark:text-gray-400 truncate">
-            {{ t('importCenter.profiles.mappedCount', { count: p.mapping.columns.length }) }}
+            {{ t('importCenter.profiles.mappedCount', { count: p.mapping?.columns?.length ?? 0 }) }}
             <template v-if="p.description">
               &middot; {{ p.description }}
             </template>

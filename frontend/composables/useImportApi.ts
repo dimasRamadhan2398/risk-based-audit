@@ -1,4 +1,4 @@
-import { getMasterServiceBaseUrl } from '~/composables/useApiUrl'
+import { getMasterServiceBaseUrl, getRiskServiceBaseUrl } from '~/composables/useApiUrl'
 import type {
   CommitResponse,
   ImportJob,
@@ -12,12 +12,14 @@ import type {
   ProfileRequest,
 } from '~/types/import'
 
-export const ACTIVE_IMPORT_SERVICES: ImportServiceKey[] = ['master']
+export const ACTIVE_IMPORT_SERVICES: ImportServiceKey[] = ['master', 'risk']
 
 export function serviceRoot(service: ImportServiceKey): string {
   switch (service) {
     case 'master':
       return `${getMasterServiceBaseUrl()}/master-imports`
+    case 'risk':
+      return `${getRiskServiceBaseUrl()}/risk-imports`
   }
 }
 
@@ -25,6 +27,36 @@ const unwrap = <T>(response: unknown): T =>
   (response && typeof response === 'object' && 'data' in response
     ? (response as { data: unknown }).data
     : response) as T
+
+function normalizeReport(report?: ImportReport | null): ImportReport {
+  return {
+    dry_run: Boolean(report?.dry_run),
+    total: report?.total ?? 0,
+    create: report?.create ?? 0,
+    update: report?.update ?? 0,
+    unchanged: report?.unchanged ?? 0,
+    invalid: report?.invalid ?? 0,
+    failed: report?.failed ?? 0,
+    skipped: report?.skipped ?? 0,
+    stopped: Boolean(report?.stopped),
+    errors: Array.isArray(report?.errors) ? report!.errors : [],
+    errors_truncated: Boolean(report?.errors_truncated),
+    rows: Array.isArray(report?.rows) ? report!.rows : [],
+    ignored_columns: Array.isArray(report?.ignored_columns) ? report!.ignored_columns : undefined,
+  }
+}
+
+function normalizeInspectResult(res: InspectResult): InspectResult {
+  return {
+    ...res,
+    sheets: Array.isArray(res?.sheets) ? res.sheets : [],
+    headers: Array.isArray(res?.headers) ? res.headers : [],
+    suggestions: Array.isArray(res?.suggestions) ? res.suggestions : [],
+    value_suggestions: Array.isArray(res?.value_suggestions) ? res.value_suggestions : [],
+    missing_required: Array.isArray(res?.missing_required) ? res.missing_required : [],
+    sample_rows: Array.isArray(res?.sample_rows) ? res.sample_rows : [],
+  }
+}
 
 function triggerBlobDownload(blob: Blob, filename: string) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
@@ -76,17 +108,31 @@ export function extractImportApiError(err: unknown, fallback = 'Request failed')
 }
 
 export const useImportApi = () => {
-  const fetchModules = async (): Promise<ImportModuleInfo[]> => {
-    const settled = await Promise.all(
-      ACTIVE_IMPORT_SERVICES.map(async (service) => {
-        const res = await $fetch<unknown>(`${serviceRoot(service)}/modules`, {
+  const fetchModules = async (service?: ImportServiceKey): Promise<ImportModuleInfo[]> => {
+    const services = service ? [service] : ACTIVE_IMPORT_SERVICES
+    const settled = await Promise.allSettled(
+      services.map(async (svc) => {
+        const res = await $fetch<unknown>(`${serviceRoot(svc)}/modules`, {
           method: 'GET',
         })
         const list = unwrap<Omit<ImportModuleInfo, 'service'>[]>(res)
-        return (Array.isArray(list) ? list : []).map(m => ({ ...m, service }))
+        return (Array.isArray(list) ? list : []).map(m => ({ ...m, service: svc }))
       }),
     )
-    const all = settled.flat()
+    const all: ImportModuleInfo[] = []
+    let succeeded = 0
+    let firstError: unknown
+    for (const r of settled) {
+      if (r.status === 'fulfilled') {
+        succeeded++
+        all.push(...r.value)
+      } else if (firstError === undefined) {
+        firstError = r.reason
+      }
+    }
+    if (succeeded === 0 && firstError !== undefined) {
+      throw firstError
+    }
     all.sort((a, b) => (a.group !== b.group ? a.group.localeCompare(b.group) : a.title.localeCompare(b.title)))
     return all
   }
@@ -123,7 +169,7 @@ export const useImportApi = () => {
         body: form,
       },
     )
-    return unwrap<InspectResult>(res)
+    return normalizeInspectResult(unwrap<InspectResult>(res))
   }
 
   const previewFile = async (
@@ -146,7 +192,11 @@ export const useImportApi = () => {
         body: form,
       },
     )
-    return unwrap<PreviewResponse>(res)
+    const parsed = unwrap<PreviewResponse>(res)
+    return {
+      ...parsed,
+      report: normalizeReport(parsed?.report),
+    }
   }
 
   const commitJob = async (
@@ -161,7 +211,11 @@ export const useImportApi = () => {
         body: { skip_invalid: skipInvalid },
       },
     )
-    return unwrap<CommitResponse>(res)
+    const parsed = unwrap<CommitResponse>(res)
+    return {
+      ...parsed,
+      report: normalizeReport(parsed?.report),
+    }
   }
 
   const fetchJobs = async (opts?: {
@@ -170,7 +224,7 @@ export const useImportApi = () => {
     limit?: number
   }): Promise<ImportJob[]> => {
     const services = opts?.service ? [opts.service] : ACTIVE_IMPORT_SERVICES
-    const settled = await Promise.all(
+    const settled = await Promise.allSettled(
       services.map(async (service) => {
         const res = await $fetch<unknown>(`${serviceRoot(service)}/jobs`, {
           method: 'GET',
@@ -183,7 +237,20 @@ export const useImportApi = () => {
         return (Array.isArray(list) ? list : []).map(j => ({ ...j, service }))
       }),
     )
-    const all = settled.flat()
+    const all: ImportJob[] = []
+    let succeeded = 0
+    let firstError: unknown
+    for (const r of settled) {
+      if (r.status === 'fulfilled') {
+        succeeded++
+        all.push(...r.value)
+      } else if (firstError === undefined) {
+        firstError = r.reason
+      }
+    }
+    if (succeeded === 0 && firstError !== undefined) {
+      throw firstError
+    }
     all.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     return all
   }
@@ -194,7 +261,11 @@ export const useImportApi = () => {
       { method: 'GET' },
     )
     const job = unwrap<ImportJob>(res)
-    return { ...job, service }
+    return {
+      ...job,
+      report: job?.report ? normalizeReport(job.report) : job?.report,
+      service,
+    }
   }
 
   const downloadJobErrors = async (service: ImportServiceKey, jobId: string): Promise<void> => {

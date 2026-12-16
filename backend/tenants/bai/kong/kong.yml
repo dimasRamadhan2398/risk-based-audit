@@ -272,6 +272,9 @@ services:
           # Risk & Control Matrix
           - /api/v1/rcm
 
+          # Excel Data Import
+          - /api/v1/risk-imports
+
         strip_path: false
 
   # ===========================================================================

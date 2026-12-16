@@ -66,7 +66,8 @@ import ImportWizard from '~/components/import-center/ImportWizard.vue'
 import { useI18n } from '~/composables/useI18n'
 import { useRbac } from '~/composables/useRbac'
 import { useImportApi, extractImportApiError } from '~/composables/useImportApi'
-import type { CommitResponse, ImportModuleInfo } from '~/types/import'
+import { useAuthStore } from '~/stores/auth'
+import type { CommitResponse, ImportModuleInfo, ImportServiceKey } from '~/types/import'
 
 const props = withDefaults(
   defineProps<{
@@ -87,19 +88,32 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { canImportData } = useRbac()
 const api = useImportApi()
+const authStore = useAuthStore()
 
 const open = ref(false)
 const loadingModule = ref(false)
 const loadError = ref('')
 const moduleInfo = ref<ImportModuleInfo | null>(null)
 
+const targetService = (): ImportServiceKey | undefined => {
+  if (props.moduleId.startsWith('master.')) return 'master'
+  if (props.moduleId.startsWith('risk.')) return 'risk'
+  return undefined
+}
+
 const openModal = async () => {
+  if (!authStore.token) {
+    open.value = false
+    authStore._clearState()
+    await navigateTo('/auth/login')
+    return
+  }
   open.value = true
   if (moduleInfo.value?.module === props.moduleId) return
   loadingModule.value = true
   loadError.value = ''
   try {
-    const mods = await api.fetchModules()
+    const mods = await api.fetchModules(targetService())
     const found = mods.find(m => m.module === props.moduleId) ?? null
     if (!found) {
       loadError.value = t('importCenter.catalog.noModules')
@@ -107,7 +121,16 @@ const openModal = async () => {
       moduleInfo.value = found
     }
   } catch (err) {
-    loadError.value = extractImportApiError(err).message
+    const info = extractImportApiError(err)
+    const status = (err as any)?.status ?? (err as any)?.statusCode ?? (err as any)?.response?.status
+    if (status === 401 || info.code === 'UNAUTHORIZED') {
+      open.value = false
+      loadError.value = ''
+      authStore._clearState()
+      await navigateTo('/auth/login')
+      return
+    }
+    loadError.value = info.message
   } finally {
     loadingModule.value = false
   }

@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = Resolve-Path (Join-Path $PSScriptRoot '..')
 $src = Join-Path $root 'shared\importer'
 # Keep in sync with sync-importer.sh.
-$services = @('master-service')
+$services = @('master-service', 'risk-service')
 
 $status = 0
 foreach ($svc in $services) {

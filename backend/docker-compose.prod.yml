@@ -248,6 +248,8 @@ services:
       - SEED_ON_BOOT=false
       - DATABASE_SSLMODE=${DATABASE_SSLMODE:-disable}
       - DATABASE_SSLROOTCERT=${DATABASE_SSLROOTCERT:-}
+      - CLAMAV_ADDRESS=clamav:3310
+      - CLAMAV_MODE=required
     volumes:
       - ${PG_CA_DIR:-./pg-ca}:/etc/rb-audit/pg-ca:ro
     depends_on:

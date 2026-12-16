@@ -1,4 +1,4 @@
-export type ImportServiceKey = 'master'
+export type ImportServiceKey = 'master' | 'risk'
 
 export type ImportColumnType = 'string' | 'int' | 'decimal' | 'bool' | 'date' | 'enum'
 

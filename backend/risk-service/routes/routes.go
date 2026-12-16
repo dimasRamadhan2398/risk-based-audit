@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"risk-service/controllers"
 	"risk-service/middleware"
+	riskimports "risk-service/services/imports"
 
 	"github.com/gin-gonic/gin"
 )
@@ -17,10 +18,17 @@ type RiskRoute struct {
 	rcmCtrl           *controllers.RCMController
 	group             *gin.RouterGroup
 	authMiddleware    *middleware.AuthMiddleware
+	importDeps        riskimports.Deps
 }
 
 type IRiskRoute interface {
+	WithImports(deps riskimports.Deps) IRiskRoute
 	Run()
+}
+
+func (r *RiskRoute) WithImports(deps riskimports.Deps) IRiskRoute {
+	r.importDeps = deps
+	return r
 }
 
 func NewRiskRoute(
@@ -128,5 +136,8 @@ func (r *RiskRoute) Run() {
 		apiV1.PUT("/rcm/:id", r.rcmCtrl.UpdateRCM)
 		apiV1.DELETE("/rcm/:id", r.rcmCtrl.DeleteRCM)
 		apiV1.GET("/rcm/summary", r.rcmCtrl.GetRCMSummary)
+
+		// Excel Data Import (Stage 5 pilot)
+		registerImportRoutes(apiV1, r.importDeps)
 	}
 }

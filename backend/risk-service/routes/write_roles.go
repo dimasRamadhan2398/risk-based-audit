@@ -20,3 +20,10 @@ var departmentScopedWriters = []string{middleware.RoleDepartmentHead}
 
 // corporateWriters is who reaches the corporate audit universe write handlers.
 var corporateWriters = append(append([]string{}, auditUniverseWriters...), departmentScopedWriters...)
+
+// importWriters: Excel data import endpoints (/api/v1/risk-imports).
+// Product decision: ADMIN and AUDITOR may import; VIEWER and all other roles are refused.
+var importWriters = []string{
+	middleware.RoleAdmin,
+	middleware.RoleAuditor,
+}

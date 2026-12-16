@@ -39,10 +39,12 @@ type DepartmentClient struct {
 	ttl        time.Duration
 	now        func() time.Time
 
-	mu          sync.Mutex
-	callers     map[string]cachedID
-	names       map[uuid.UUID]cachedName
-	nameFailure time.Time // last failed name fetch; names are skipped briefly after
+	mu            sync.Mutex
+	callers       map[string]cachedID
+	names         map[uuid.UUID]cachedName
+	nameFailure   time.Time // last failed name fetch; names are skipped briefly after
+	listCached    []Department
+	listFetchedAt time.Time
 }
 
 type cachedID struct {

@@ -549,20 +549,20 @@
             size="xs"
             :color="previewTab === 'rows' ? 'primary' : 'neutral'"
             :variant="previewTab === 'rows' ? 'solid' : 'ghost'"
-            :label="t('importCenter.preview.tabRows', { count: previewResult.report.rows.length })"
+            :label="t('importCenter.preview.tabRows', { count: previewRows.length })"
             @click="previewTab = 'rows'"
           />
           <UButton
             size="xs"
             :color="previewTab === 'errors' ? 'error' : 'neutral'"
             :variant="previewTab === 'errors' ? 'solid' : 'ghost'"
-            :label="t('importCenter.preview.tabErrors', { count: previewResult.report.errors.length })"
+            :label="t('importCenter.preview.tabErrors', { count: previewErrors.length })"
             @click="previewTab = 'errors'"
           />
         </div>
 
         <UButton
-          v-if="previewResult.report.errors.length > 0"
+          v-if="previewErrors.length > 0"
           size="xs"
           color="neutral"
           variant="outline"
@@ -583,7 +583,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
-            <tr v-for="r in previewResult.report.rows" :key="r.row">
+            <tr v-for="r in previewRows" :key="r.row">
               <td class="px-3 py-2 text-gray-500">{{ r.row }}</td>
               <td class="px-3 py-2 font-medium text-gray-900 dark:text-white">{{ r.key || '—' }}</td>
               <td class="px-3 py-2">
@@ -602,7 +602,7 @@
           v-if="previewResult.report.errors_truncated"
           color="warning"
           variant="soft"
-          :title="t('importCenter.preview.errorsTruncatedNotice', { count: previewResult.report.errors.length })"
+          :title="t('importCenter.preview.errorsTruncatedNotice', { count: previewErrors.length })"
         />
         <div class="max-h-72 overflow-auto rounded-lg border border-gray-200 dark:border-gray-800">
           <table class="min-w-full text-xs">
@@ -616,7 +616,7 @@
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-200 dark:divide-gray-800">
-              <tr v-for="(err, idx) in previewResult.report.errors" :key="idx">
+              <tr v-for="(err, idx) in previewErrors" :key="idx">
                 <td class="px-3 py-2 text-gray-500">{{ err.row }}</td>
                 <td class="px-3 py-2 font-medium text-gray-900 dark:text-white">{{ err.header || err.column || '—' }}</td>
                 <td class="px-3 py-2 font-mono text-red-600 dark:text-red-400">{{ err.code }}</td>
@@ -774,7 +774,7 @@
 
       <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
         <UButton
-          v-if="commitResult.report.errors.length > 0"
+          v-if="commitErrors.length > 0"
           color="neutral"
           variant="outline"
           icon="i-lucide-download"
@@ -884,6 +884,9 @@ const provisionedAccounts = computed<ProvisionedAccountItem[]>(() =>
     ? commitResult.value!.extras!.provisioned_accounts!
     : [],
 )
+const previewRows = computed(() => previewResult.value?.report?.rows ?? [])
+const previewErrors = computed(() => previewResult.value?.report?.errors ?? [])
+const commitErrors = computed(() => commitResult.value?.report?.errors ?? [])
 
 const wizardSteps = computed(() => [
   { key: 'upload' as WizardStep, label: t('importCenter.wizard.stepUpload'), icon: 'i-lucide-upload' },
@@ -1048,7 +1051,7 @@ const handleDirectPreview = async () => {
     const res = await api.previewFile(props.moduleInfo, selectedFile.value)
     previewResult.value = res
     skipInvalid.value = false
-    previewTab.value = res.report.invalid > 0 ? 'errors' : 'rows'
+    previewTab.value = (res.report?.invalid ?? 0) > 0 ? 'errors' : 'rows'
     step.value = 'preview'
   } catch (err) {
     showApiError(err)
@@ -1111,7 +1114,7 @@ const handleContinueFromMapping = async () => {
         name: newProfileName.value.trim(),
         description: newProfileDesc.value.trim() || undefined,
         mapping: spec,
-        source_headers: inspectResult.value.headers.map(h => h.name),
+        source_headers: (inspectResult.value.headers ?? []).map(h => h.name),
       })
       toast.success(t('importCenter.mapping.profileSaved'))
       saveProfile.value = false
@@ -1121,7 +1124,7 @@ const handleContinueFromMapping = async () => {
     const res = await api.previewFile(props.moduleInfo, selectedFile.value, { mapping: spec })
     previewResult.value = res
     skipInvalid.value = false
-    previewTab.value = res.report.invalid > 0 ? 'errors' : 'rows'
+    previewTab.value = (res.report?.invalid ?? 0) > 0 ? 'errors' : 'rows'
     step.value = 'preview'
   } catch (err) {
     showApiError(err)

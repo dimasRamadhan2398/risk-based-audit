@@ -144,6 +144,14 @@ describe('importCenter utilities', () => {
       'INACTIVE_LOGIN_ACCOUNT',
       'LOGIN_EMAIL_TOO_LONG',
       'LOGIN_ACCOUNT_NOT_CONFIGURED',
+      'LOCATION_MASTER_UNAVAILABLE',
+      'DEPARTMENT_MASTER_UNAVAILABLE',
+      'WEIGHT_SUM_INVALID',
+      'COSO_COMPONENT_MISMATCH',
+      'UNIVERSE_DEPTH_EXCEEDED',
+      'FACTOR_WEIGHT_SUM_INVALID',
+      'EMPLOYEE_MASTER_UNAVAILABLE',
+      'INVALID_DATE_RANGE',
     ]) {
       expect(mapImportErrorCode(code)).toBe(`importCenter.errorCodes.${code}`)
     }
@@ -220,6 +228,7 @@ describe('useImportApi', () => {
     globalThis.$fetch = vi.fn(async (url: string, options: any) => {
       calls.push({ url, options })
       if (url.endsWith('/modules')) return { success: true, data: [sampleModule] }
+      if (url.endsWith('/template')) return new Blob(['PK\x03\x04'])
       if (url.endsWith('/inspect')) return { success: true, data: sampleInspect }
       if (url.endsWith('/preview')) return { success: true, data: { job_id: 'j1', status: 'previewed', report: { total: 1 } } }
       if (url.endsWith('/commit')) return { success: true, data: { job_id: 'j1', status: 'completed', report: { create: 1 } } }
@@ -228,26 +237,120 @@ describe('useImportApi', () => {
 
     const api = useImportApi()
     const mods = await api.fetchModules()
-    expect(mods).toHaveLength(1)
-    expect(mods[0]!.service).toBe('master')
+    expect(mods).toHaveLength(2)
+    expect(mods.map(m => m.service).sort()).toEqual(['master', 'risk'])
 
     const file = new File(['PK\x03\x04'], 'test.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
     await api.inspectFile(sampleModule, file, { sheet: 'Daftar Wilayah', headerRow: 3 })
     await api.previewFile(sampleModule, file, { mapping: { columns: [{ column_key: 'code', source_header: 'Kode' }] } })
     await api.commitJob('master', 'j1', true)
 
+    const riskMod: ImportModuleInfo = { ...sampleModule, module: 'risk.corporate_risk_profile', title: 'Corporate Risk Profile', group: 'Risk Profile & Audit Universe', service: 'risk' }
+    await api.downloadTemplate(riskMod)
+    const riskOnly = await api.fetchModules('risk')
+    expect(riskOnly.every(m => m.service === 'risk')).toBe(true)
+
     expect(calls.map(c => c.url)).toEqual([
       '/api/v1/master-imports/modules',
+      '/api/v1/risk-imports/modules',
       '/api/v1/master-imports/modules/master.region/inspect',
       '/api/v1/master-imports/modules/master.region/preview',
       '/api/v1/master-imports/jobs/j1/commit',
+      '/api/v1/risk-imports/modules/risk.corporate_risk_profile/template',
+      '/api/v1/risk-imports/modules',
     ])
     for (const c of calls) {
       expect(c.options?.headers?.Authorization).toBeUndefined()
     }
-    expect(calls[1]!.options.body).toBeInstanceOf(FormData)
     expect(calls[2]!.options.body).toBeInstanceOf(FormData)
-    expect(calls[3]!.options.body).toEqual({ skip_invalid: true })
+    expect(calls[3]!.options.body).toBeInstanceOf(FormData)
+    expect(calls[4]!.options.body).toEqual({ skip_invalid: true })
+  })
+
+  it('keeps working modules when another service fails in fetchModules', async () => {
+    globalThis.$fetch = vi.fn(async (url: string) => {
+      if (url.includes('/risk-imports/')) throw new Error('risk-service unavailable')
+      return { success: true, data: [sampleModule] }
+    }) as any
+
+    const mods = await useImportApi().fetchModules()
+    expect(mods).toHaveLength(1)
+    expect(mods[0]!.service).toBe('master')
+  })
+
+  it('normalizes Go nil slices (JSON null) into empty arrays across inspect, preview, commit, and job detail', async () => {
+    globalThis.$fetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/inspect')) {
+        return {
+          success: true,
+          data: {
+            sheets: null,
+            selected_sheet: 'Data',
+            header_row: 1,
+            is_template: true,
+            headers: null,
+            suggestions: null,
+            value_suggestions: null,
+            missing_required: null,
+            sample_rows: null,
+          },
+        }
+      }
+      if (url.endsWith('/preview')) {
+        return {
+          success: true,
+          data: {
+            job_id: 'j-null',
+            module: 'risk.corporate_risk_profile',
+            file_name: 'template.xlsx',
+            status: 'previewed',
+            expires_at: '2026-12-16T06:00:00Z',
+            report: { dry_run: true, total: 1, create: 1, errors: null, rows: null },
+          },
+        }
+      }
+      if (url.endsWith('/commit')) {
+        return {
+          success: true,
+          data: {
+            job_id: 'j-null',
+            module: 'risk.corporate_risk_profile',
+            status: 'completed',
+            report: { dry_run: false, total: 1, create: 1, errors: null, rows: null },
+          },
+        }
+      }
+      return {
+        success: true,
+        data: {
+          id: 'j-null',
+          module: 'risk.corporate_risk_profile',
+          status: 'previewed',
+          report: { dry_run: true, total: 1, create: 1, errors: null, rows: null },
+        },
+      }
+    }) as any
+
+    const api = useImportApi()
+    const file = new File(['PK\x03\x04'], 'template.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+
+    const insp = await api.inspectFile(sampleModule, file)
+    expect(insp.headers).toEqual([])
+    expect(insp.suggestions).toEqual([])
+    expect(insp.sheets).toEqual([])
+    expect(buildInitialColumnMap(insp)).toEqual({})
+
+    const prev = await api.previewFile(sampleModule, file)
+    expect(prev.report.errors).toEqual([])
+    expect(prev.report.rows).toEqual([])
+
+    const comm = await api.commitJob('risk', 'j-null', false)
+    expect(comm.report.errors).toEqual([])
+    expect(comm.report.rows).toEqual([])
+
+    const detail = await api.fetchJobDetail('risk', 'j-null')
+    expect(detail.report?.errors).toEqual([])
+    expect(detail.report?.rows).toEqual([])
   })
 
   it('extracts structured backend errors cleanly', () => {
@@ -320,7 +423,64 @@ describe('i18n and static integration wiring', () => {
     expect(employeePage).toContain('ImportWizardModal')
     expect(employeePage).toContain('module-id="master.employee"')
 
+    const crpHeatmap = read('components/risk-profile/RiskHeatMap.vue')
+    expect(crpHeatmap).toContain('ImportWizardModal')
+    expect(crpHeatmap).toContain('module-id="risk.corporate_risk_profile"')
+
+    const riskAppetitePage = read('pages/risk-appetite/index.vue')
+    expect(riskAppetitePage).toContain('ImportWizardModal')
+    expect(riskAppetitePage).toContain('module-id="risk.risk_appetite"')
+    expect(riskAppetitePage).toContain('handleStatementsImported')
+
+    const rcmPage = read('pages/risk-profile/risk-control-matrix/index.vue')
+    expect(rcmPage).toContain('ImportWizardModal')
+    expect(rcmPage).toContain('module-id="risk.rcm"')
+    expect(rcmPage).toContain('handleRcmImported')
+
+    const auPage = read('pages/risk-profile/audit-universe/index.vue')
+    expect(auPage).toContain('ImportWizardModal')
+    expect(auPage).toContain('module-id="risk.audit_universe"')
+    expect(auPage).toContain('handleUniverseImported')
+
+    const rfPage = read('pages/risk-profile/risk-factors/index.vue')
+    expect(rfPage).toContain('ImportWizardModal')
+    expect(rfPage).toContain('~/components/import-center/ImportWizardModal.vue')
+    expect(rfPage).toContain('module-id="risk.risk_factor"')
+    expect(rfPage).toContain('handleRiskFactorsImported')
+
+    const mitTable = read('components/risk-mitigation/MitigationTable.vue')
+    expect(mitTable).toContain('ImportWizardModal')
+    expect(mitTable).toContain('~/components/import-center/ImportWizardModal.vue')
+    expect(mitTable).toContain('module-id="risk.mitigation"')
+    expect(mitTable).toContain('handleMitigationsImported')
+
     const apiComposable = read('composables/useImportApi.ts')
     expect(apiComposable).not.toMatch(/Authorization['"]?\s*[\]:]/)
+
+    const wizard = read('components/import-center/ImportWizard.vue')
+    expect(wizard).not.toMatch(/previewResult\.report\.(errors|rows)\.length/)
+    expect(wizard).not.toContain('commitResult.report.errors.length')
+
+    const apiAuth = read('plugins/api-auth.client.ts')
+    expect(apiAuth).toContain('runWithContext')
+    expect(apiAuth).toContain('isOnPublicAuthPage')
+    expect(apiAuth).not.toMatch(/response\.status\s*===\s*401\s*&&\s*authStore\.isAuthenticated/)
+
+    const wizardModal = read('components/import-center/ImportWizardModal.vue')
+    expect(wizardModal).toContain('!authStore.token')
+    expect(wizardModal).toContain('UNAUTHORIZED')
+
+    for (const pagePath of [
+      'pages/master/company/index.vue',
+      'pages/master/department/index.vue',
+      'pages/master/employee/index.vue',
+      'pages/master/job-role/index.vue',
+      'pages/risk-profile/risk-factors/index.vue',
+      'pages/risk-profile/audit-universe/index.vue',
+      'pages/risk-profile/index.vue',
+      'pages/mitigation/index.vue',
+    ]) {
+      expect(read(pagePath)).toMatch(/middleware:\s*['"]auth['"]/)
+    }
   })
 })

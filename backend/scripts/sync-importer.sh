@@ -16,7 +16,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/shared/importer"
 # Services that currently use the importer. Add a service here when its first
 # module is wired in.
-SERVICES=(master-service)
+SERVICES=(master-service risk-service)
 
 mode="sync"
 [ "${1:-}" = "--check" ] && mode="check"

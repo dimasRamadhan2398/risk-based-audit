@@ -18,6 +18,7 @@ import (
 	"risk-service/repositories"
 	"risk-service/routes"
 	"risk-service/services"
+	riskimports "risk-service/services/imports"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -157,6 +158,11 @@ func runServe(cmd *cobra.Command, args []string) error {
 		time.Duration(cfg.MasterService.TimeoutSeconds)*time.Second,
 		time.Duration(cfg.MasterService.CacheTTLSeconds)*time.Second,
 	)
+	empClient := masterclient.NewEmployeeClient(
+		cfg.MasterService.BaseURL(),
+		time.Duration(cfg.MasterService.TimeoutSeconds)*time.Second,
+		time.Duration(cfg.MasterService.CacheTTLSeconds)*time.Second,
+	)
 
 	riskServ := services.NewRiskService(riskRepo, locationClient)
 	mitigationServ := services.NewMitigationService(mitigationRepo)
@@ -182,7 +188,16 @@ func runServe(cmd *cobra.Command, args []string) error {
 	rcmCtrl := controllers.NewRCMController(db, deptClient, locationClient)
 
 	// Register Routes
-	riskRoute := routes.NewRiskRoute(riskCtrl, mitigationCtrl, riskFactorCtrl, auditUniverseCtrl, rcmCtrl, &r.RouterGroup, authMiddleware)
+	riskRoute := routes.NewRiskRoute(riskCtrl, mitigationCtrl, riskFactorCtrl, auditUniverseCtrl, rcmCtrl, &r.RouterGroup, authMiddleware).
+		WithImports(riskimports.Deps{
+			DB:                db,
+			RiskService:       riskServ,
+			MitigationService: mitigationServ,
+			Departments:       deptClient,
+			Locations:         locationClient,
+			Employees:         empClient,
+			UniverseEvents:    universeEvents,
+		})
 	riskRoute.Run()
 
 	// Risk Appetite Handlers (Migrated to Gin)

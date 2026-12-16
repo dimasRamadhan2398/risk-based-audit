@@ -30,6 +30,10 @@ import { useRiskProfileStore } from '~/stores/risk-profile'
 import MitigationTable from '~/components/risk-mitigation/MitigationTable.vue'
 import MitigationForm from '~/components/risk-mitigation/MitigationForm.vue'
 
+definePageMeta({
+  middleware: 'auth'
+})
+
 const route = useRoute()
 const router = useRouter()
 const riskProfileStore = useRiskProfileStore()

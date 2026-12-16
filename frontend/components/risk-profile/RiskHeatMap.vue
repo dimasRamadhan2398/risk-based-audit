@@ -25,8 +25,14 @@
             </div>
           </div>
           
-          <UModal 
-            v-model:open="isAddModalOpen"
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+            <ImportWizardModal
+              module-id="risk.corporate_risk_profile"
+              size="lg"
+              @imported="handleImported"
+            />
+            <UModal 
+              v-model:open="isAddModalOpen"
             :title="t('riskProfile.addModal.title')" 
             :description="t('riskProfile.addModal.desc')"
             :ui="{
@@ -117,7 +123,8 @@
                 />
               </div>
             </template>
-          </UModal>
+            </UModal>
+          </div>
         </div>
       </div>
     </UCard>
@@ -892,6 +899,7 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import RiskBadge from './RiskBadge.vue'
 import RiskPagination from './RiskPagination.vue'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
 import { useI18n } from '~/composables/useI18n'
 import { useGlobalModalStore } from '~/stores/global-modal'
 import {
@@ -1168,6 +1176,14 @@ onMounted(() => {
   store.fetchCategories()
   loadActiveTab()
 })
+
+async function handleImported() {
+  await Promise.all([
+    store.fetchRisks(),
+    store.fetchCategories(),
+    store.refreshRiskPages()
+  ])
+}
 
 const priorityCount = computed(() => priorityRisks.value.length)
 

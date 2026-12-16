@@ -645,6 +645,16 @@ services:
                 - Authorization
                 - Accept-Encoding
 
+      # Excel data import (Stage 5). Kept off risk-routes' proxy-cache so
+      # preview/job status and templates are never cached.
+      - name: risk-import-routes
+
+        paths:
+
+          - /api/v1/risk-imports
+
+        strip_path: false
+
 
   # ==========================================================
   # ANALYTICS SERVICE (Dashboard Critical Path)

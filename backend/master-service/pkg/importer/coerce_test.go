@@ -133,6 +133,14 @@ func TestSchemaValidate(t *testing.T) {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
+
+	// Composite natural keys may mix required and optional columns as long as
+	// at least one key column is required.
+	composite := good()
+	composite.KeyColumns = []string{"code", "qty"}
+	if err := composite.Validate(); err != nil {
+		t.Errorf("composite key mixing required and optional column should be valid: %v", err)
+	}
 }
 
 func TestRegistry(t *testing.T) {

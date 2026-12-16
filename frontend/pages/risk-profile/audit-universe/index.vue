@@ -10,7 +10,12 @@
           {{ t('auditUniverse.subtitle') }}
         </p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <ImportWizardModal
+          module-id="risk.audit_universe"
+          size="md"
+          @imported="handleUniverseImported"
+        />
         <UButton
           to="/risk-profile"
           icon="i-lucide-arrow-left"
@@ -467,6 +472,11 @@ import { useCompanyApi } from '~/composables/useCompanyApi'
 import { useLocationApi } from '~/composables/useLocationApi'
 import { useDepartmentApi } from '~/composables/useDepartmentApi'
 import { useAuthStore } from '~/stores/auth'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
+
+definePageMeta({
+  middleware: 'auth'
+})
 
 const store = useAuditUniverseStore()
 const riskFactorsStore = useRiskFactorsStore()
@@ -850,6 +860,13 @@ const showAlert = (msg: string, type: string) => {
   setTimeout(() => {
     alertMessage.value = ''
   }, 4000)
+}
+
+const handleUniverseImported = async () => {
+  await Promise.all([
+    store.fetchCorporateUniverse(),
+    fetchYearlyUniverse()
+  ])
 }
 </script>
 

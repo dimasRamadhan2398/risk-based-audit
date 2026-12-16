@@ -19,7 +19,9 @@ import {
  * global $fetch on the server would share one user's token across requests.
  */
 export default defineNuxtPlugin(() => {
+  const nuxtApp = useNuxtApp()
   const authStore = useAuthStore()
+  let redirectingToLogin = false
 
   const apiBases = () => [
     getAuditServiceBaseUrl(),
@@ -56,6 +58,16 @@ export default defineNuxtPlugin(() => {
   // Auth endpoints return 401 for a wrong password; that must not end the session
   const isAuthEndpoint = (url: string) => /\/auth\/(login|verify-mfa-login|change-password|register)\b/.test(url)
 
+  const isOnPublicAuthPage = () => {
+    if (typeof window === 'undefined') return false
+    return /^\/auth\/(login|mfa-login|forgot-password|reset-password)\b/.test(window.location.pathname)
+  }
+
+  const isDemoMode = () => {
+    if (typeof window === 'undefined') return false
+    return new URLSearchParams(window.location.search).get('demo') === 'true'
+  }
+
   globalThis.$fetch = $fetch.create({
     onRequest({ request, options }) {
       if (!authStore.token || !isApiRequest(requestUrl(request))) return
@@ -68,11 +80,25 @@ export default defineNuxtPlugin(() => {
     },
     async onResponseError({ request, response }) {
       const url = requestUrl(request)
-      // Expired or revoked session: send the user back to login instead of
-      // leaving every page failing with 401s
-      if (response.status === 401 && authStore.isAuthenticated && isSessionApiRequest(url) && !isAuthEndpoint(url)) {
-        authStore._clearState()
-        await navigateTo('/auth/login')
+      // Expired or missing session: send the user back to login instead of
+      // leaving pages falling back to unauthenticated errors.
+      if (
+        response.status === 401
+        && isSessionApiRequest(url)
+        && !isAuthEndpoint(url)
+        && !isOnPublicAuthPage()
+        && !isDemoMode()
+        && !redirectingToLogin
+      ) {
+        redirectingToLogin = true
+        try {
+          await nuxtApp.runWithContext(() => {
+            authStore._clearState()
+            return navigateTo('/auth/login')
+          })
+        } finally {
+          redirectingToLogin = false
+        }
       }
     },
   }) as typeof $fetch

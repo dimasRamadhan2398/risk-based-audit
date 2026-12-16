@@ -162,11 +162,21 @@ func cellErr(row int, c *Column, code, msg, value string) CellError {
 }
 
 func naturalKey(s *Schema, r Row) (key, display string) {
-	parts := make([]string, 0, len(s.KeyColumns))
+	keyParts := make([]string, 0, len(s.KeyColumns))
+	displayParts := make([]string, 0, len(s.KeyColumns))
 	for _, k := range s.KeyColumns {
-		parts = append(parts, fmt.Sprint(r.Values[k]))
+		v, ok := r.Values[k]
+		if !ok || v == nil {
+			keyParts = append(keyParts, "")
+			continue
+		}
+		sv := strings.TrimSpace(fmt.Sprint(v))
+		keyParts = append(keyParts, sv)
+		if sv != "" {
+			displayParts = append(displayParts, sv)
+		}
 	}
-	return strings.ToLower(strings.Join(parts, "\x1f")), strings.Join(parts, " / ")
+	return strings.ToLower(strings.Join(keyParts, "\x1f")), strings.Join(displayParts, " / ")
 }
 
 type planned struct {
@@ -185,7 +195,13 @@ type planned struct {
 // and leaves earlier rows applied. That is safe to retry: re-importing the same
 // file upserts, so already-applied rows simply become "unchanged".
 func Run(ctx context.Context, s *Schema, p *Parsed, lim Limits, opt RunOptions) (*Report, error) {
-	rep := &Report{DryRun: opt.DryRun, Total: len(p.Rows), IgnoredColumns: p.Unknown}
+	rep := &Report{
+		DryRun:         opt.DryRun,
+		Total:          len(p.Rows),
+		Errors:         []CellError{},
+		Rows:           []RowResult{},
+		IgnoredColumns: p.Unknown,
+	}
 	addErr := func(e CellError) {
 		if len(rep.Errors) < lim.MaxErrorsStored {
 			rep.Errors = append(rep.Errors, e)
@@ -268,6 +284,7 @@ func Run(ctx context.Context, s *Schema, p *Parsed, lim Limits, opt RunOptions) 
 
 	commitExtras := map[string][]any{}
 	ctx = context.WithValue(ctx, commitExtrasKey{}, commitExtras)
+	applied := make([]Row, 0, len(plan))
 
 	for i, pl := range plan {
 		if err := ctx.Err(); err != nil {
@@ -297,6 +314,7 @@ func Run(ctx context.Context, s *Schema, p *Parsed, lim Limits, opt RunOptions) 
 			rep.Skipped += len(plan) - i - 1
 			break
 		}
+		applied = append(applied, pl.Row)
 		switch action {
 		case ActionCreate:
 			rep.Create++
@@ -306,6 +324,22 @@ func Run(ctx context.Context, s *Schema, p *Parsed, lim Limits, opt RunOptions) 
 			rep.Unchanged++
 		}
 		addRow(RowResult{Row: pl.Num, Key: pl.display, Action: action})
+	}
+	if rep.Failed == 0 && len(applied) > 0 {
+		if pc, ok := s.Handler.(PostCommitHandler); ok {
+			if err := pc.AfterCommit(ctx, applied); err != nil {
+				addErr(CellError{Row: 0, Code: CodeRowFailed, Message: shorten(err.Error(), 300)})
+				rep.Stopped = true
+				sortRows(rep)
+				if len(commitExtras) > 0 {
+					rep.Transient = make(map[string]any, len(commitExtras))
+					for k, v := range commitExtras {
+						rep.Transient[k] = v
+					}
+				}
+				return rep, fmt.Errorf("importer: post-commit failed: %w", err)
+			}
+		}
 	}
 	sortRows(rep)
 	if len(commitExtras) > 0 {

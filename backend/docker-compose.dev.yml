@@ -245,6 +245,7 @@ services:
     container_name: rb_audit_risk_service_dev
     environment:
       - JWT_SECRET=${JWT_SECRET:-6958c455ba7378688fac7200001d6bca8048fa66a28447ecc69f3b74b7ded4fa}
+      - CLAMAV_MODE=${CLAMAV_MODE:-optional}
     depends_on:
       postgres:
         condition: service_started

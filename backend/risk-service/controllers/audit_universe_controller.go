@@ -9,6 +9,7 @@ import (
 	"risk-service/middleware"
 	"risk-service/models"
 	"risk-service/pkg/kafka"
+	"risk-service/services"
 	"risk-service/pkg/masterclient"
 	"strings"
 	"time"
@@ -899,13 +900,7 @@ func (ctrl *AuditUniverseController) ScoreYearlyEntity(c *gin.Context) {
 }
 
 func yearScoreData(auYear models.AuditUniverseYear) kafka.YearScoreData {
-	return kafka.YearScoreData{
-		CorporateAuditUniverseID: auYear.CorporateAuditUniverseID.String(),
-		Year:                     auYear.Year,
-		RiskIndex:                auYear.RiskIndex,
-		RiskLevel:                auYear.RiskLevel,
-		AuditPriority:            auYear.AuditPriority,
-	}
+	return services.YearScoreData(auYear)
 }
 
 // ResyncEvents queues the current Audit Universe state for publication: every

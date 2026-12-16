@@ -186,4 +186,21 @@ describe('gated actions in templates', () => {
     expect(read(file)).toContain(`${flag}`)
     expect(read(file)).toMatch(new RegExp(`v-if="[^"]*${flag}`))
   })
+
+  it('ignores lingering auth-user cookie fallback once authStore is initialized with null user', () => {
+    setActivePinia(createPinia())
+    const prevUseCookie = (globalThis as any).useCookie
+    ;(globalThis as any).useCookie = (name: string) => ({
+      value: name === 'auth-user' ? { id: '1', username: 'admin', roles: ['ADMIN'] } : null
+    })
+    try {
+      const auth = useAuthStore()
+      auth._initialized = true
+      auth.user = null
+      const r = useRbac()
+      expect(r.canImportData.value).toBe(false)
+    } finally {
+      ;(globalThis as any).useCookie = prevUseCookie
+    }
+  })
 })

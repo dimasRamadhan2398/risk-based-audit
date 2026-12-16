@@ -10,7 +10,12 @@
           {{ t('riskFactors.subtitle') }}
         </p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <ImportWizardModal
+          module-id="risk.risk_factor"
+          size="md"
+          @imported="handleRiskFactorsImported"
+        />
         <UButton
           to="/risk-profile"
           icon="i-lucide-arrow-left"
@@ -682,6 +687,7 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
 import { useRiskFactorsStore } from '~/stores/risk-factors'
 import { useAuditUniverseStore } from '~/stores/audit-universe'
 import { useI18n } from '~/composables/useI18n'
@@ -699,6 +705,10 @@ import {
   weightFractionToPercent,
   type ScoringRow
 } from '~/utils/riskScoring'
+
+definePageMeta({
+  middleware: 'auth'
+})
 
 const store = useRiskFactorsStore()
 const auditStore = useAuditUniverseStore()
@@ -879,6 +889,19 @@ const fetchYearlyUniverse = async () => {
   scoringRows.value = []
   scoresDirty.value = false
   await auditStore.fetchYearlyUniverse(selectedYear.value)
+}
+
+const handleRiskFactorsImported = async () => {
+  await Promise.all([
+    store.fetchStandardFactors(),
+    store.fetchCorporateFactors(),
+    fetchYearlyUniverse(),
+  ])
+  selectedCorporateList.value = store.corporateFactors.map(cf => ({
+    standard_risk_factor_id: cf.standard_risk_factor_id,
+    weight: weightFractionToPercent(cf.weight),
+    standard_risk_factor: cf.standard_risk_factor,
+  }))
 }
 
 const isFactorSelected = (id: string): boolean => {

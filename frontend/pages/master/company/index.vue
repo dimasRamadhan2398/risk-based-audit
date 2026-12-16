@@ -30,6 +30,7 @@ const { t } = useI18n()
 const companyStore = useCompanyStore()
 
 definePageMeta({
-  layout: 'default'
+  layout: 'default',
+  middleware: 'auth'
 })
 </script>

@@ -465,3 +465,39 @@ func TestHTTP_InspectPreviewCommitAndProfiles(t *testing.T) {
 		t.Errorf("delete profile = %d", wDel.Code)
 	}
 }
+
+func TestHTTP_TemplateEnrichesContextForOptions(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	type authKey struct{}
+	var seenAuth string
+	h := newFakeHandler()
+	s := testSchema(h)
+	s.Columns[1].Options = func(ctx context.Context) ([]string, error) {
+		seenAuth, _ = ctx.Value(authKey{}).(string)
+		return []string{"Opt A"}, nil
+	}
+	reg := NewRegistry()
+	reg.Register(s)
+	r := gin.New()
+	Mount(r.Group("/imports"), Config{
+		Registry: reg,
+		Store:    newMemStore(),
+		Limits:   DefaultLimits(),
+		Roles:    func(*gin.Context) []string { return []string{"ADMIN"} },
+		UserID:   func(*gin.Context) string { return "u1" },
+		EnrichContext: func(ctx context.Context, c *gin.Context) context.Context {
+			return context.WithValue(ctx, authKey{}, c.GetHeader("Authorization"))
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/imports/modules/test.thing/template", nil)
+	req.Header.Set("Authorization", "Bearer test-token")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("template = %d %s", w.Code, w.Body.String())
+	}
+	if seenAuth != "Bearer test-token" {
+		t.Fatalf("Options saw auth=%q, want Bearer test-token", seenAuth)
+	}
+}

@@ -396,6 +396,15 @@ export const useAuthStore = defineStore('auth', {
       tokenCookie.value = null
       const userCookie = useCookie('auth-user')
       userCookie.value = null
+
+      if (typeof window !== 'undefined' && window.localStorage) {
+        try {
+          window.localStorage.removeItem('auth-user')
+          window.localStorage.removeItem('user')
+        } catch {
+          // Ignore storage access errors (e.g. restricted browsing mode)
+        }
+      }
     },
 
     /** Restore session from cookies on app init */
@@ -407,6 +416,7 @@ export const useAuthStore = defineStore('auth', {
 
       if (!tokenCookie.value || !userCookie.value) {
         console.log('[AuthStore] fetchUser() failed: one or both cookies are missing.')
+        this._clearState()
         this._initialized = true
         return
       }

@@ -1,11 +1,15 @@
 <template>
   <div class="p-4 sm:p-6 max-w-full mx-auto space-y-6 sm:space-y-8 bg-gray-50 dark:bg-gray-950 min-h-screen min-w-0">
     <!-- Header -->
-    <div class="flex justify-between items-center pb-4 border-b border-gray-200 dark:border-gray-800">
+    <div class="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-gray-200 dark:border-gray-800">
       <div>
         <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white tracking-wider">{{ t('riskAppetite.title') }}</h1>
         <p class="text-xs sm:text-sm text-gray-500 dark:text-gray-400">{{ t('riskAppetite.subtitle') }}</p>
       </div>
+      <!-- <ImportWizardModal
+        module-id="risk.risk_appetite"
+        @imported="handleStatementsImported"
+      /> -->
     </div>
 
     <!-- KPI Summary Section -->
@@ -559,6 +563,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import TableEntities from '~/components/shared/TableEntities.vue'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
 import { useI18n } from '~/composables/useI18n'
 import { useAppToast } from '~/composables/useAppToast'
 import { useRbac } from '~/composables/useRbac'
@@ -805,6 +810,11 @@ const handleDelete = async (id: string) => {
       appToast.error(t('riskAppetite.statements.deleteError'))
     }
   }
+}
+
+const handleStatementsImported = async () => {
+  await appetiteStore.fetchStatements()
+  activeTab.value = 'statements'
 }
 </script>
 

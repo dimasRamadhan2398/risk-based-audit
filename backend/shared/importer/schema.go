@@ -129,6 +129,15 @@ type Handler interface {
 	Update(ctx context.Context, id string, row Row) (changed bool, err error)
 }
 
+// PostCommitHandler is an optional interface a Handler may implement to run
+// cleanup, pruning, or derived recomputation once after all planned rows have
+// been written. It runs only on non-dry-run commits when no row write failed
+// and at least one row was applied. applied contains every succeeded row from
+// the commit plan (Create, Update, and Unchanged).
+type PostCommitHandler interface {
+	AfterCommit(ctx context.Context, applied []Row) error
+}
+
 // Schema describes one importable module.
 type Schema struct {
 	// Module is the unique id, "<service>.<entity>", e.g. "master.region".
@@ -202,14 +211,18 @@ func (s *Schema) Validate() error {
 			return fmt.Errorf("importer: %s column %q has unknown type %q", s.Module, c.Key, c.Type)
 		}
 	}
+	hasRequiredKey := false
 	for _, k := range s.KeyColumns {
 		c := s.column(k)
 		if c == nil {
 			return fmt.Errorf("importer: %s key column %q is not a column", s.Module, k)
 		}
-		if !c.Required {
-			return fmt.Errorf("importer: %s key column %q must be required", s.Module, k)
+		if c.Required {
+			hasRequiredKey = true
 		}
+	}
+	if !hasRequiredKey {
+		return fmt.Errorf("importer: %s natural key must include at least one required column", s.Module)
 	}
 	return nil
 }

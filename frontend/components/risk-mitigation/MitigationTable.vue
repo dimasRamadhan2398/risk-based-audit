@@ -11,13 +11,20 @@
           <p class="text-md text-gray-400">{{ t('riskMitigation.listSubtitle') }}</p>
         </div>
       </div>
-      <UButton v-if="canWrite"
-        :label="t('riskMitigation.add')"
-        icon="i-heroicons-plus"
-        color="primary"
-        class="font-black shadow-md shadow-primary/20 w-full sm:w-auto justify-center text-center"
-        @click="store.openForm()"
-      />
+      <div class="flex flex-wrap items-center gap-3 w-full sm:w-auto justify-end">
+        <ImportWizardModal
+          module-id="risk.mitigation"
+          size="md"
+          @imported="handleMitigationsImported"
+        />
+        <UButton v-if="canWrite"
+          :label="t('riskMitigation.add')"
+          icon="i-heroicons-plus"
+          color="primary"
+          class="font-black shadow-md shadow-primary/20 w-full sm:w-auto justify-center text-center"
+          @click="store.openForm()"
+        />
+      </div>
     </div>
 
     <!-- Mitigation List Table -->
@@ -420,6 +427,7 @@
 <script setup lang="ts">
 import { useRbac } from '~/composables/useRbac'
 import { ref, computed, watch, onMounted } from 'vue'
+import ImportWizardModal from '~/components/import-center/ImportWizardModal.vue'
 import { useMitigationStore } from '~/stores/mitigation-risk'
 
 const store = useMitigationStore()
@@ -441,6 +449,11 @@ onMounted(() => {
   store.fetchEmployees()
   store.fetchDepartments()
 })
+
+const handleMitigationsImported = async () => {
+  await store.fetchMitigations(props.currentRiskId || undefined)
+  await store.fetchAllMitigations(true)
+}
 
 const filteredMitigations = computed(() => {
   return store.getMitigationsByRiskId(props.currentRiskId)
