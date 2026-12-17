@@ -123,6 +123,7 @@
                     <span class="font-semibold text-gray-700 dark:text-gray-300 block mb-0.5">{{ t('auditResultReport.editor.detail.recommendation') }}</span>
                     <span class="text-gray-600 dark:text-gray-400">{{ finding.action || t('auditResultReport.editor.detail.noAction') }}</span>
                   </div>
+                  <FindingExtraDetails :finding="finding" />
                   <span v-if="finding.source" class="text-[11px] text-gray-400 italic block"> {{ t('auditResultReport.editor.detail.source') }} {{ finding.source }}
                   </span>
                 </div>
@@ -165,6 +166,7 @@
 
 <script setup lang="ts">
 import { useRbac } from '~/composables/useRbac'
+import FindingExtraDetails from '~/components/audit-result-report/FindingExtraDetails.vue'
 const { t, locale } = useI18n()
 const { canExport } = useRbac()
 import { useAuditResultReportStore, type AuditResultReport } from '~/stores/audit-result-report'

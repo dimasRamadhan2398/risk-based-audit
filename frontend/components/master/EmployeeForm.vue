@@ -211,21 +211,13 @@
               </UFormField>
 
               <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-                <UFormField :label="t('masterData.location.columns.city')" size="lg">
-                  <UInput
-                    v-model="store.form.residence_city"
-                    type="text"
-                    :placeholder="t('masterData.location.columns.city')"
-                  />
-                </UFormField>
-
-                <UFormField :label="t('masterData.location.fieldProvince')" size="lg">
-                  <UInput
-                    v-model="store.form.residence_province"
-                    type="text"
-                    :placeholder="t('masterData.location.fieldProvince')"
-                  />
-                </UFormField>
+                <!-- Province -> kabupaten/kota from the reference data (employees have no residence country). -->
+                <RegionNameFields
+                  v-model:province="store.form.residence_province"
+                  v-model:city="store.form.residence_city"
+                  :province-label="t('masterData.location.fieldProvince')"
+                  :city-label="t('masterData.location.columns.city')"
+                />
 
                 <UFormField :label="t('masterData.location.fieldPostalCode')" size="lg">
                   <UInput
@@ -266,6 +258,7 @@ import { useEmployeeStore } from '~/stores/employee'
 import { useMasterOptionsStore } from '~/stores/master-options'
 import { useI18n } from '~/composables/useI18n'
 import { shouldShowSeatsFullAlert } from '~/utils/employeeSeats'
+import RegionNameFields from '~/components/master/RegionNameFields.vue'
 
 const store = useEmployeeStore()
 const options = useMasterOptionsStore()

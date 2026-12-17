@@ -206,6 +206,49 @@ func (c *MasterClient) GetCompanyByID(ctx context.Context, authorization, id str
 	return &comp, nil
 }
 
+// GetCompanyLogo fetches the logo image of a company: GET /api/v1/companies/:id/logo
+// with the caller's token. It returns the raw bytes and their MIME type, and
+// ErrNotFound when the company has no logo. Not cached: it is read once per LHA download.
+func (c *MasterClient) GetCompanyLogo(ctx context.Context, authorization, id string) ([]byte, string, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, "", fmt.Errorf("empty company id")
+	}
+	if strings.TrimSpace(authorization) == "" {
+		return nil, "", ErrNoAuthorization
+	}
+	if c.baseURL == "" {
+		return nil, "", ErrNotConfigured
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/v1/companies/"+url.PathEscape(id)+"/logo", nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("Authorization", authorization)
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyBytes))
+		return nil, "", ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBodyBytes))
+		return nil, "", fmt.Errorf("master-service answered %d for company logo", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	if err != nil {
+		return nil, "", fmt.Errorf("read company logo: %w", err)
+	}
+	if len(data) == 0 {
+		return nil, "", ErrNotFound
+	}
+	return data, resp.Header.Get("Content-Type"), nil
+}
+
 // companyOf returns d's company: the embedded one when it carries a name
 // (master-service's list does not preload it, so it usually arrives as a zero
 // value), else a lookup by company_id.

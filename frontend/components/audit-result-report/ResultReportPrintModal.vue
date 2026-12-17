@@ -135,6 +135,7 @@
                     </td>
                     <td class="border border-slate-300 p-2.5 font-medium text-slate-900">
                       {{ f.title }}
+                      <FindingExtraDetails :finding="f" print class="mt-2" />
                       <span v-if="f.source" class="block text-[10px] text-slate-400 italic mt-0.5"> {{ t('auditResultReport.editor.print.source') }} {{ f.source }}
                       </span>
                     </td>
@@ -242,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import FindingExtraDetails from '~/components/audit-result-report/FindingExtraDetails.vue'
 const { t } = useI18n()
 import { computed } from 'vue'
 import { useAuditResultReportStore, type AuditResultReport, type MemberSignature } from '~/stores/audit-result-report'

@@ -31,6 +31,12 @@
 #                        only, run in step 4 as `./master seed-regions --preset <p>`
 #                        (idempotent by code). An image without that command logs
 #                        a warning and onboarding continues.
+#   --company-name <n>   The tenant's own company, 2-150 chars, created in step 4 as
+#                        `./master seed-company` (idempotent). Omitted: no company.
+#   --company-type <t>   holding (default) | subsidiary | branch
+#   --company-logo <f>   Path to the company's logo file (PNG or JPEG, max 512 KB),
+#                        passed to `./master seed-company --logo-stdin` on stdin.
+#                        Needs --company-name. Omitted: no logo.
 #   --no-email          Do not create a Resend sending key (step 6 is skipped).
 #                        Alias: --skip-email
 #   --skip-start         Provision everything but leave the stack stopped
@@ -238,6 +244,9 @@ DRY_RUN_DELAY=${DRY_RUN_DELAY:-0.5}
 IC_LHA_DUE_DAYS=""
 IC_MGMT_RESPONSE_DUE_DAYS=""
 REGION_PRESET="none"
+COMPANY_NAME=""
+COMPANY_TYPE=""
+COMPANY_LOGO=""
 
 set_opt() {  # set_opt <flag> <value>
     case $1 in
@@ -252,6 +261,9 @@ set_opt() {  # set_opt <flag> <value>
         --ic-lha-due-days)           IC_LHA_DUE_DAYS=$2 ;;
         --ic-mgmt-response-due-days) IC_MGMT_RESPONSE_DUE_DAYS=$2 ;;
         --region-preset)             REGION_PRESET=$2 ;;
+        --company-name)              COMPANY_NAME=$2 ;;
+        --company-type)              COMPANY_TYPE=$2 ;;
+        --company-logo)              COMPANY_LOGO=$2 ;;
         *) die "unknown option: $1" ;;
     esac
 }
@@ -266,7 +278,7 @@ while [ $# -gt 0 ]; do
         --no-email|--skip-email) PROVISION_EMAIL=false ;;
         --allow-no-tls)   ALLOW_NO_TLS=true ;;
         --progress|--dry-run) ;;  # read above
-        --fe-port|--api-port|--kong-port|--domain|--base-domain|--admin-name|--admin-email|--health-timeout|--dry-run-fail|--ic-lha-due-days|--ic-mgmt-response-due-days|--region-preset)
+        --fe-port|--api-port|--kong-port|--domain|--base-domain|--admin-name|--admin-email|--health-timeout|--dry-run-fail|--ic-lha-due-days|--ic-mgmt-response-due-days|--region-preset|--company-name|--company-type|--company-logo)
             [ $# -ge 2 ] || die "$1 needs a value"
             set_opt "$1" "$2"
             shift ;;
@@ -328,6 +340,21 @@ case $REGION_PRESET in
     none|domestic|international|mixed) ;;
     *) die "--region-preset must be one of: none, domestic, international, mixed (got '$REGION_PRESET')" ;;
 esac
+if [ -n "$COMPANY_NAME" ]; then
+    [ ${#COMPANY_NAME} -ge 2 ] && [ ${#COMPANY_NAME} -le 150 ] || die "--company-name must be 2-150 characters"
+    [[ "$COMPANY_NAME" != *[[:cntrl:]]* ]] || die "--company-name must not contain control characters"
+    COMPANY_TYPE=${COMPANY_TYPE:-holding}
+    case $COMPANY_TYPE in
+        holding|subsidiary|branch) ;;
+        *) die "--company-type must be one of: holding, subsidiary, branch (got '$COMPANY_TYPE')" ;;
+    esac
+elif [ -n "$COMPANY_TYPE" ]; then
+    die "--company-type needs --company-name"
+fi
+if [ -n "$COMPANY_LOGO" ]; then
+    [ -n "$COMPANY_NAME" ] || die "--company-logo needs --company-name"
+    [ -f "$COMPANY_LOGO" ] && [ -r "$COMPANY_LOGO" ] || die "--company-logo file not readable: $COMPANY_LOGO"
+fi
 if [ -n "$DRY_RUN_FAIL" ]; then
     [ "$DRY_RUN" = true ] || die "--dry-run-fail only works together with --dry-run"
     [ "$(step_no "$DRY_RUN_FAIL")" -gt 0 ] || die "--dry-run-fail: unknown step '$DRY_RUN_FAIL' (one of: ${STEP_KEYS[*]})"
@@ -419,8 +446,10 @@ if [ "$DRY_RUN" = true ]; then
     else
         DRY_REGIONS="; would seed regions (preset ${REGION_PRESET})"
     fi
+    DRY_COMPANY=""
+    [ -z "$COMPANY_NAME" ] || DRY_COMPANY="; would create the ${COMPANY_TYPE} company '${COMPANY_NAME}'"
     dry_step migrate "Running migrations and seeders (region preset ${REGION_PRESET})" \
-        "would migrate 4 databases and create admin '${ADMIN_USERNAME}'$([ -n "$ADMIN_EMAIL" ] && echo " <${ADMIN_EMAIL}>")$([ "$EMPTY_DATA" = false ] && echo " plus demo data")${DRY_REGIONS}"
+        "would migrate 4 databases and create admin '${ADMIN_USERNAME}'$([ -n "$ADMIN_EMAIL" ] && echo " <${ADMIN_EMAIL}>")$([ "$EMPTY_DATA" = false ] && echo " plus demo data")${DRY_REGIONS}${DRY_COMPANY}"
     dry_step storage "Creating ${STORAGE_DIR}" "would create the evidence storage silo"
     if [ "$IS_LOCAL" = true ]; then
         dry_skip email "local mode: email is not provisioned"
@@ -733,6 +762,28 @@ if [ "$REGION_PRESET" != none ]; then
     fi
 fi
 
+# The tenant's own company: screens such as Vision, Mission & Goals cannot save
+# without one. Idempotent. Runs after the demo seed. Older master images lack
+# the command; warn and continue, as for the regions.
+COMPANY_STATUS="not requested"
+if [ -n "$COMPANY_NAME" ]; then
+    MASTER_HELP=$(run_svc "master-service-${SLUG}" ./master --help 2>/dev/null || true)
+    if grep -qE '^[[:space:]]+seed-company([[:space:]]|$)' <<<"$MASTER_HELP"; then
+        echo "    -> creating the ${COMPANY_TYPE} company..."
+        if [ -n "$COMPANY_LOGO" ]; then
+            # The logo goes on stdin, so no file has to exist inside the container
+            run_svc "master-service-${SLUG}" ./master seed-company --name "$COMPANY_NAME" --type "$COMPANY_TYPE" --logo-stdin < "$COMPANY_LOGO"
+        else
+            run_svc "master-service-${SLUG}" ./master seed-company --name "$COMPANY_NAME" --type "$COMPANY_TYPE"
+        fi
+        COMPANY_STATUS="created"
+    else
+        COMPANY_STATUS="missing"
+        echo "    ! this master-service image has no 'seed-company' command: the company was"
+        echo "      NOT created. The tenant admin can add it under Master Data > Company."
+    fi
+fi
+
 # Kafka topic for this tenant's Audit Universe events. The broker is shared, so
 # the compose file sets KAFKA_TOPIC_PREFIX=${SLUG} on risk-service and
 # audit-service. Not fatal — a missing Kafka container only delays the topic
@@ -760,6 +811,10 @@ else
 fi
 [ "$EMPTY_DATA" = true ] || MIGRATE_MSG+="; demo data seeded"
 [ "$CATALOG_STATUS" = seeded ] || MIGRATE_MSG+="; WARNING: risk catalogs missing"
+case $COMPANY_STATUS in
+    created) MIGRATE_MSG+="; company ready" ;;
+    missing) MIGRATE_MSG+="; WARNING: company not created (master image has no seed-company)" ;;
+esac
 case $REGION_STATUS in
     seeded)  MIGRATE_MSG+="; regions seeded (preset ${REGION_PRESET})" ;;
     missing) MIGRATE_MSG+="; WARNING: region preset ${REGION_PRESET} not applied (master image has no seed-regions)" ;;

@@ -232,13 +232,115 @@ type WorkingPaperCause struct {
 	PIC                  string                       `gorm:"type:varchar(200)" json:"pic"`
 	FinalApprover        string                       `gorm:"type:varchar(200)" json:"finalApprover"`
 	EvidenceFile         string                       `gorm:"type:varchar(255)" json:"evidenceFile"`
-	CreatedAt            time.Time                    `json:"created_at"`
-	UpdatedAt            time.Time                    `json:"updated_at"`
-	DeletedAt            gorm.DeletedAt               `gorm:"index" json:"-"`
+
+	// PICEmployeeCode and FinalApproverEmployeeCode are master employees'
+	// employee_code (= users.employee_id of their login). PIC and
+	// FinalApprover stay as the display strings.
+	PICEmployeeCode           string `gorm:"column:pic_employee_code;type:varchar(64)" json:"picEmployeeCode"`
+	FinalApproverEmployeeCode string `gorm:"type:varchar(64);index" json:"finalApproverEmployeeCode"`
+
+	// Approval fields are server-owned (see controllers/working_paper)
+	ApprovalStatus    string     `gorm:"type:varchar(30);not null;default:'DRAFT';index" json:"approvalStatus"`
+	ApprovalNote      string     `gorm:"type:text" json:"approvalNote"`
+	SubmittedAt       *time.Time `json:"submittedAt"`
+	SubmittedBy       string     `gorm:"type:varchar(200)" json:"submittedBy"`
+	SubmittedByUserID string     `gorm:"type:varchar(64)" json:"-"`
+	DecidedAt         *time.Time `json:"decidedAt"`
+	DecidedBy         string     `gorm:"type:varchar(200)" json:"decidedBy"`
+
+	// Not columns: filled on read (AttachCauseEvidences, per caller)
+	CanApprove bool                        `gorm:"-" json:"canApprove"`
+	Evidences  []WorkingPaperCauseEvidence `gorm:"-" json:"evidences"`
+
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (WorkingPaperCause) TableName() string {
 	return "working_paper_causes"
+}
+
+// AOI approval states (WorkingPaperCause.ApprovalStatus)
+const (
+	AOIStatusDraft           = "DRAFT"
+	AOIStatusPendingApproval = "PENDING_APPROVAL"
+	AOIStatusApproved        = "APPROVED"
+	AOIStatusRejected        = "REJECTED"
+)
+
+// IsApproved reports whether the AOI may feed an audit result report
+func (w WorkingPaperCause) IsApproved() bool {
+	return w.ApprovalStatus == AOIStatusApproved
+}
+
+// ActionEvidenceText is the "evidence" of the AOI's action plan: the names of
+// its action evidence files, else the legacy free text. Evidences must have
+// been attached.
+func (w WorkingPaperCause) ActionEvidenceText() string {
+	var names []string
+	for _, e := range w.Evidences {
+		if e.Kind == EvidenceKindAction {
+			names = append(names, e.FileName)
+		}
+	}
+	if len(names) > 0 {
+		return strings.Join(names, ", ")
+	}
+	return strings.TrimSpace(w.ActionEvidence)
+}
+
+// Evidence kinds of an AOI
+const (
+	EvidenceKindCondition = "condition"
+	EvidenceKindAction    = "action"
+)
+
+// WorkingPaperCauseEvidence is one uploaded evidence file of an AOI. Deleting
+// is a soft delete and the file stays on disk (audit evidence retention).
+type WorkingPaperCauseEvidence struct {
+	ID                  uuid.UUID      `gorm:"type:uuid;primary_key;default:gen_random_uuid()" json:"id"`
+	WorkingPaperCauseID uuid.UUID      `gorm:"type:uuid;not null;index" json:"-"`
+	Kind                string         `gorm:"type:varchar(20);not null" json:"kind"`
+	FileName            string         `gorm:"type:varchar(255);not null" json:"fileName"`
+	StoredName          string         `gorm:"type:varchar(255);not null" json:"-"`
+	ContentType         string         `gorm:"type:varchar(150)" json:"-"`
+	FileSize            int64          `json:"fileSize"`
+	UploadedBy          string         `gorm:"type:varchar(200)" json:"uploadedBy"`
+	UploadedByUserID    string         `gorm:"type:varchar(64)" json:"-"`
+	UploadedAt          time.Time      `json:"uploadedAt"`
+	DeletedAt           gorm.DeletedAt `gorm:"index" json:"-"`
+}
+
+func (WorkingPaperCauseEvidence) TableName() string {
+	return "working_paper_cause_evidences"
+}
+
+// AttachCauseEvidences fills Evidences of every cause (an empty list when it
+// has none) with one query.
+func AttachCauseEvidences(db *gorm.DB, causes []WorkingPaperCause) error {
+	if len(causes) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(causes))
+	for i := range causes {
+		ids[i] = causes[i].ID
+	}
+	var rows []WorkingPaperCauseEvidence
+	if err := db.Where("working_paper_cause_id IN ?", ids).Order("uploaded_at ASC").Order("id ASC").Find(&rows).Error; err != nil {
+		return err
+	}
+	byCause := map[uuid.UUID][]WorkingPaperCauseEvidence{}
+	for _, r := range rows {
+		byCause[r.WorkingPaperCauseID] = append(byCause[r.WorkingPaperCauseID], r)
+	}
+	for i := range causes {
+		causes[i].Evidences = byCause[causes[i].ID]
+		if causes[i].Evidences == nil {
+			causes[i].Evidences = []WorkingPaperCauseEvidence{}
+		}
+	}
+	return nil
 }
 
 type WorkingPaperPlan struct {

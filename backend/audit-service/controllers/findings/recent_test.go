@@ -64,9 +64,9 @@ func TestParseRecentLimit(t *testing.T) {
 func TestDeriveKKAAndFieldwork(t *testing.T) {
 	src := LiveSources{
 		Causes: []models.WorkingPaperCause{
-			{Condition: "  Stock opname not done ", CreatedAt: day(1), UpdatedAt: day(3)},
-			{Condition: "", CreatedAt: day(1)},
-			{Condition: "Approval override by staff", CreatedAt: day(2)}, // zero UpdatedAt -> CreatedAt
+			{ApprovalStatus: models.AOIStatusApproved, Condition: "  Stock opname not done ", CreatedAt: day(1), UpdatedAt: day(3)},
+			{ApprovalStatus: models.AOIStatusApproved, Condition: "", CreatedAt: day(1)},
+			{ApprovalStatus: models.AOIStatusApproved, Condition: "Approval override by staff", CreatedAt: day(2)}, // zero UpdatedAt -> CreatedAt
 		},
 		Plans: []models.WorkingPaperPlan{
 			{ActionDescription: "Do stock opname monthly"},
@@ -294,11 +294,11 @@ func TestRecentEndpoint(t *testing.T) {
 	}
 
 	// KKA: one cause duplicates the report finding with a newer date
-	mustCreate(t, db, &models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: lid, Condition: "cash count variance", CreatedAt: day(11), UpdatedAt: day(12)})
-	mustCreate(t, db, &models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: lid, Condition: "Unapproved vendor", CreatedAt: day(13), UpdatedAt: day(13)})
+	mustCreate(t, db, &models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: lid, Condition: "cash count variance", CreatedAt: day(11), UpdatedAt: day(12)})
+	mustCreate(t, db, &models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: lid, Condition: "Unapproved vendor", CreatedAt: day(13), UpdatedAt: day(13)})
 	mustCreate(t, db, &models.WorkingPaperPlan{ID: uuid.New(), WorkingPaperID: lid, ActionDescription: "plan 1", CreatedAt: day(11), UpdatedAt: day(11)})
 	mustCreate(t, db, &models.WorkingPaperPlan{ID: uuid.New(), WorkingPaperID: lid, ActionDescription: "plan 2", CreatedAt: day(12), UpdatedAt: day(12)})
-	delCause := &models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: lid, Condition: "Soft deleted cause", CreatedAt: day(28), UpdatedAt: day(28)}
+	delCause := &models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: lid, Condition: "Soft deleted cause", CreatedAt: day(28), UpdatedAt: day(28)}
 	mustCreate(t, db, delCause)
 	if err := db.Delete(delCause).Error; err != nil {
 		t.Fatal(err)
@@ -395,7 +395,7 @@ func TestLetterFilter(t *testing.T) {
 func seedByNumber(t *testing.T, db *gorm.DB) (keptReport uuid.UUID) {
 	t.Helper()
 	add := func(letter, title string, d int) {
-		mustCreate(t, db, &models.WorkingPaperCause{ID: uuid.New(), WorkingPaperID: letter, Condition: title, CreatedAt: day(d), UpdatedAt: day(d)})
+		mustCreate(t, db, &models.WorkingPaperCause{ApprovalStatus: models.AOIStatusApproved, ID: uuid.New(), WorkingPaperID: letter, Condition: title, CreatedAt: day(d), UpdatedAt: day(d)})
 	}
 	keptReport = uuid.New()
 	mustCreate(t, db, &models.AuditResultReport{ID: keptReport, AssignmentLetterID: " st-001/skai/2026 ", CreatedAt: day(1), UpdatedAt: day(1),

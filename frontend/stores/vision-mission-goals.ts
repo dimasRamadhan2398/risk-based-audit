@@ -13,6 +13,9 @@ export const useVisionMissionGoalsStore = defineStore('vision-mission-goals', ()
   const activeVmg = ref<VisionMissionGoals | null>(null)
   const companies = ref<Company[]>([])
   const selectedCompanyId = ref<string>('')
+  // True only after the company list was actually received (not while loading or after a failure)
+  const companiesLoaded = ref(false)
+  const hasNoCompany = computed(() => companiesLoaded.value && companies.value.length === 0)
   const loading = ref(false)
   const saving = ref(false)
   const errorMsg = ref('')
@@ -37,6 +40,7 @@ export const useVisionMissionGoalsStore = defineStore('vision-mission-goals', ()
   const fetchCompaniesAndVmg = async () => {
     loading.value = true
     errorMsg.value = ''
+    companiesLoaded.value = false
     try {
       const baseUrl = getMasterServiceBaseUrl()
       const response = await $fetch<any>(`${baseUrl}/companies`, {
@@ -48,6 +52,12 @@ export const useVisionMissionGoalsStore = defineStore('vision-mission-goals', ()
         ? response.data
         : (response.data?.companies || response.companies || [])
       companies.value = Array.isArray(list) ? list : []
+      companiesLoaded.value = Array.isArray(list)
+
+      if (hasNoCompany.value) {
+        selectedCompanyId.value = ''
+        activeVmg.value = null
+      }
 
       if (companies.value.length > 0) {
         // Set default selected company (prefer holding company if exists, else first)
@@ -139,7 +149,9 @@ export const useVisionMissionGoalsStore = defineStore('vision-mission-goals', ()
   // Save VMG
   const saveVmg = async () => {
     errorMsg.value = ''
-    
+    // Nothing to attach the record to; the form shows "add your company first"
+    if (hasNoCompany.value) return false
+
     // Clean empty values
     const cleanVisis = form.visis.map(v => v.trim()).filter(Boolean)
     const cleanMisis = form.misis.map(m => m.trim()).filter(Boolean)
@@ -210,6 +222,7 @@ export const useVisionMissionGoalsStore = defineStore('vision-mission-goals', ()
     activeVmg,
     companies,
     selectedCompanyId,
+    hasNoCompany,
     loading,
     saving,
     errorMsg,

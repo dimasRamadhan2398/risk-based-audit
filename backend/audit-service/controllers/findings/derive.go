@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"audit-service/models"
+
+	"github.com/google/uuid"
 )
 
 // Source labels shown to the user
@@ -35,6 +37,7 @@ type Finding struct {
 	AuditeeResponse      string
 	RootCause            []models.RootCauseItem
 	ActionPlans          []models.FindingActionPlan
+	SourceCauseID        string // AOI the finding comes from
 	Date                 time.Time
 }
 
@@ -46,6 +49,10 @@ type LiveSources struct {
 	Plans        []models.WorkingPaperPlan     // KKA F05 action plan
 	Risks        []models.WorkingPaperRisk     // KKA F02 risk profile
 	TestControls []models.FieldworkTestControl // Audit Fieldwork
+
+	// IncludeUnapproved is only for the frozen export of reports approved
+	// before AOI approval existed. Otherwise only APPROVED AOIs are used.
+	IncludeUnapproved bool
 }
 
 func rowDate(updated, created time.Time) time.Time {
@@ -53,6 +60,13 @@ func rowDate(updated, created time.Time) time.Time {
 		return updated
 	}
 	return created
+}
+
+func causeID(c models.WorkingPaperCause) string {
+	if c.ID == uuid.Nil {
+		return ""
+	}
+	return c.ID.String()
 }
 
 func planAction(p models.WorkingPaperPlan) string {
@@ -97,7 +111,8 @@ func Derive(src LiveSources) []Finding {
 	// 1. KKA F04 causes (condition = finding), paired with embedded action plan (or legacy F05 plans by position)
 	for idx, cause := range src.Causes {
 		cond := strings.TrimSpace(cause.Condition)
-		if cond == "" {
+		// Skipped here, not filtered out beforehand: idx pairs causes with plans
+		if cond == "" || !(src.IncludeUnapproved || cause.IsApproved()) {
 			continue
 		}
 		key := strings.ToLower(cond)
@@ -118,14 +133,14 @@ func Derive(src LiveSources) []Finding {
 			strings.TrimSpace(cause.TargetDate) != "" ||
 			strings.TrimSpace(cause.PIC) != "" ||
 			strings.TrimSpace(cause.FinalApprover) != "" ||
-			strings.TrimSpace(cause.ActionEvidence) != ""
+			cause.ActionEvidenceText() != ""
 		if hasEmbeddedPlan {
 			actionPlans = append(actionPlans, models.FindingActionPlan{
 				Action:        strings.TrimSpace(cause.ActionPlan),
 				TargetDate:    strings.TrimSpace(cause.TargetDate),
 				PIC:           strings.TrimSpace(cause.PIC),
 				FinalApprover: strings.TrimSpace(cause.FinalApprover),
-				Evidence:      strings.TrimSpace(cause.ActionEvidence),
+				Evidence:      cause.ActionEvidenceText(),
 			})
 		}
 
@@ -164,6 +179,7 @@ func Derive(src LiveSources) []Finding {
 			AuditeeResponse:      cause.AuditeeResponse,
 			RootCause:            cause.RootCause,
 			ActionPlans:          actionPlans,
+			SourceCauseID:        causeID(cause),
 			Date:                 rowDate(cause.UpdatedAt, cause.CreatedAt),
 		})
 	}

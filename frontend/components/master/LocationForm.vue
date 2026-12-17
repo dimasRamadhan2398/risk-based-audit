@@ -58,31 +58,19 @@
                   />
                 </UFormField>
 
-                <UFormField :label="t('masterData.location.fieldCity')" size="lg">
-                  <UInput
-                    v-model="store.form.city"
-                    type="text"
-                    :placeholder="t('masterData.location.fieldCityPlaceholder')"
-                    class="w-full"
-                    required
-                  />
-                </UFormField>
-
-                <UFormField :label="t('masterData.location.fieldProvince')" size="lg">
-                  <UInput
-                    v-model="store.form.province"
-                    type="text"
-                    :placeholder="t('masterData.location.fieldProvincePlaceholder')"
-                    class="w-full"
-                  />
-                </UFormField>
+                <!-- Country -> province -> kabupaten/kota from the reference data; city stays required (store.handleSubmit). -->
+                <RegionNameFields
+                  v-model:country="store.form.country"
+                  v-model:province="store.form.province"
+                  v-model:city="store.form.city"
+                  with-country
+                  :country-label="t('masterData.location.fieldCountry')"
+                  :province-label="t('masterData.location.fieldProvince')"
+                  :city-label="t('masterData.location.fieldCity')"
+                />
 
                 <UFormField :label="t('masterData.location.fieldPostalCode')" size="lg">
                   <UInput v-model="store.form.postal_code" type="text" placeholder="60234" class="w-full" />
-                </UFormField>
-
-                <UFormField :label="t('masterData.location.fieldCountry')" size="lg">
-                  <UInput v-model="store.form.country" type="text" placeholder="Indonesia" class="w-full" />
                 </UFormField>
 
                 <UFormField :label="t('masterData.region.locationForm.field')" size="lg" class="md:col-span-2">
@@ -174,6 +162,7 @@
 import { watch } from 'vue'
 import { useLocationStore } from '~/stores/location'
 import { useI18n } from '~/composables/useI18n'
+import RegionNameFields from '~/components/master/RegionNameFields.vue'
 
 const store = useLocationStore()
 const toast = useAppToast()

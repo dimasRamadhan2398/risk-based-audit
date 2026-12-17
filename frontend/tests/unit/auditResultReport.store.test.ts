@@ -61,7 +61,7 @@ function seedAuditStores() {
   ]
   const wp = useWorkingPaperStore()
   wp.dataF02 = [{ id: 'R1', workingPaperId: LETTER, risk: 'Selisih kas', riskLevel: 'HIGH' }]
-  wp.dataF04 = [{ id: 'C1', workingPaperId: LETTER, condition: 'Rekonsiliasi kas harian terlambat', criteria: 'SOP Kas', impact: 'Selisih kas' }]
+  wp.dataF04 = [{ id: 'C1', workingPaperId: LETTER, condition: 'Rekonsiliasi kas harian terlambat', criteria: 'SOP Kas', impact: 'Selisih kas', approvalStatus: 'APPROVED' }]
   wp.dataF05 = [{ id: 'P1', workingPaperId: LETTER, recommendation: 'Rekonsiliasi harian', actionDescription: 'Otomatisasi rekonsiliasi' }]
   const fw = useAuditFieldworkStore()
   fw.fieldworkData = {
@@ -139,10 +139,10 @@ describe('Audit Result Report Store - Automated Findings Detection', () => {
     expect(store.reportForm.findings.length).toBe(3)
     expect(store.reportForm.findings.some(f => f.title === 'Manual Custom Finding')).toBe(true)
 
-    // Test replace mode
+    // Replace mode refreshes detected findings but never drops a manually added one
     await store.runAutoDetectFindings('replace')
-    expect(store.reportForm.findings.length).toBe(2)
-    expect(store.reportForm.findings.every(f => f.title !== 'Manual Custom Finding')).toBe(true)
+    expect(store.reportForm.findings.length).toBe(3)
+    expect(store.reportForm.findings[0]).toMatchObject({ title: 'Manual Custom Finding', action: 'Custom Action', source: 'Manual' })
   })
 
   it('should query backend auto-findings API when available', async () => {

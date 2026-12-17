@@ -161,6 +161,12 @@ func runServe(cmd *cobra.Command, args []string) error {
 			logger.LogField("error", err))
 	}
 
+	// Reports approved before AOI approval keep showing the AOIs they show now
+	if err := freezeApprovedReportAOIs(db); err != nil {
+		logger.Error("Failed to freeze the AOIs of approved audit result reports; their Word export may follow later AOI changes until it succeeds",
+			logger.LogField("error", err))
+	}
+
 	// Ensure population column in working_paper_samples is varchar(255)
 	db.Exec("ALTER TABLE working_paper_samples ALTER COLUMN population TYPE varchar(255) USING population::varchar;")
 

@@ -24,7 +24,7 @@ var ErrOutsideRoot = errors.New("path is outside the uploads root")
 // PrivateDirs are subdirectories of the uploads root that are never served by
 // the generic file routes (/media/download, /uploads). Their files are reachable
 // only through authorised endpoints (for example ATR evidence).
-var PrivateDirs = []string{"action-taken-reports"}
+var PrivateDirs = []string{"action-taken-reports", "working-paper-evidence"}
 
 // PrivatePrefixes make every top-level directory whose name starts with one of
 // these private. The feature document stores (uploaded-*, imported-*) write

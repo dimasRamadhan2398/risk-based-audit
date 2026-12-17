@@ -30,10 +30,10 @@ var DefaultCacheConfigs = map[string]CacheConfig{
 		IsPublic: false,
 		VaryBy:   "Accept-Encoding, Authorization",
 	},
+	// Only approved AOIs are listed, so an approval must show at once
 	"GET /api/v1/audit-result-reports/auto-findings": {
-		MaxAge:   300, // 5 minutes
-		IsPublic: false,
-		VaryBy:   "Accept-Encoding, Authorization",
+		NoCache: true,
+		VaryBy:  "Accept-Encoding, Authorization",
 	},
 	// Annual Audit Plans - edited on the same screen, must always revalidate
 	"GET /api/v1/annual-audit-plans": {

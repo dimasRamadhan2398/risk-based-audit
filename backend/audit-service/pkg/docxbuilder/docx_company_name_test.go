@@ -24,7 +24,7 @@ func TestGenerateAuditReportDocx_EmptyCompanyNameHasNoHardcodedFallback(t *testi
 	}
 	st := &models.AssignmentLetter{LetterNumber: "ST-002/SKAI/2026"}
 
-	docxBytes, err := docxbuilder.GenerateAuditReportDocx(report, st, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	docxBytes, err := docxbuilder.GenerateAuditReportDocx(docxbuilder.LHAData{Report: report, Letter: st})
 	require.NoError(t, err)
 
 	zr, err := zip.NewReader(bytes.NewReader(docxBytes), int64(len(docxBytes)))

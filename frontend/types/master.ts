@@ -21,6 +21,8 @@ export interface Company {
   website?: string
   is_active: boolean
   established_at?: string
+  /** True when a logo image is stored (GET /companies/:id/logo). */
+  has_logo?: boolean
   created_at: string
   updated_at: string
 }

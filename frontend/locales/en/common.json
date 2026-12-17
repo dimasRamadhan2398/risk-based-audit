@@ -580,6 +580,64 @@
       "placeholder": "Placeholder"
     }
   },
+  "setupChecklist": {
+    "title": "Set up AuditSphere",
+    "subtitle": "Complete these steps to get your team ready to audit.",
+    "progress": "{done} of {total} steps done",
+    "hide": "Hide checklist",
+    "show": "Show checklist",
+    "done": "Done",
+    "waitingFor": "Complete \"{step}\" first",
+    "couldNotCheck": "Couldn't check this step",
+    "retry": "Try again",
+    "steps": {
+      "company": {
+        "title": "Check your company profile",
+        "description": "Your organization’s data and audit work are linked to this company.",
+        "action": "Review company"
+      },
+      "jobRoles": {
+        "title": "Create job roles",
+        "description": "Job roles describe each employee’s position and can set their default access.",
+        "action": "Add job roles"
+      },
+      "departments": {
+        "title": "Create departments",
+        "description": "Departments show how your organization is structured and where employees work.",
+        "action": "Add departments"
+      },
+      "employees": {
+        "title": "Add employees",
+        "description": "Employee records let you assign people to departments and audit work.",
+        "action": "Add employees"
+      },
+      "logins": {
+        "title": "Give your team login accounts",
+        "description": "Team members need a login account to sign in to AuditSphere.",
+        "action": "Manage logins"
+      },
+      "vmg": {
+        "title": "Set vision, mission and goals",
+        "description": "They keep audit planning aligned with your organization’s direction.",
+        "action": "Set vision and mission"
+      },
+      "charter": {
+        "title": "Add the Audit Charter",
+        "description": "The Audit Charter formally defines the purpose, authority and responsibility of internal audit.",
+        "action": "Add Audit Charter"
+      },
+      "riskProfile": {
+        "title": "Create your first risk profile",
+        "description": "The risk profile helps you decide which areas to audit first.",
+        "action": "Create risk profile"
+      }
+    },
+    "addCompanyFirst": {
+      "title": "Add your company first",
+      "description": "Vision, mission and goals belong to a company, so add one before filling in this form.",
+      "action": "Add company"
+    }
+  },
   "auditExecution": {
     "resetFilter": "Reset",
     "title": "Audit Execution Status",
@@ -4251,9 +4309,9 @@
       "actionEvidence": "Evidence",
       "actionEvidencePlaceholder": "Ex: Revised SOP document, implementation minutes, system screenshot...",
       "pic": "PIC (Manager/Supervisor)",
-      "picPlaceholder": "Select an employee or type PIC name (Manager/Supervisor)...",
+      "picPlaceholder": "Search and select the PIC (Supervisor/Manager)...",
       "finalApprover": "Final Approver (GM/Unit Manager/VP/EVP/Director)",
-      "finalApproverPlaceholder": "Select an employee or type Final Approver name (GM/Unit Manager/VP/EVP/Director)...",
+      "finalApproverPlaceholder": "Search and select the Final Approver (Manager and above)...",
       "updateData": "Update Data",
       "submit": "Submit",
       "stepper": {
@@ -5953,7 +6011,7 @@
     "codes": {
       "PKAT_REGION_NOT_FOUND": "A selected region no longer exists or is inactive. Remove it from the activity row, then save again.",
       "PKAT_REGION_MASTER_UNAVAILABLE": "Regions cannot be checked right now because Master Data is unavailable. Please try saving again in a moment.",
-      "EMPLOYEE_NOT_FOUND":"The employee could not be found. It may have been deleted.",
+      "EMPLOYEE_NOT_FOUND": "The employee could not be found. It may have been deleted.",
       "EMPLOYEE_CODE_ALREADY_EXISTS": "This employee code is already in use. Please use a different code.",
       "LOGIN_ACCOUNT_UNAVAILABLE": "The login account service is unavailable, so the employee was not saved. Please try again shortly.",
       "LOGIN_ACCOUNT_NOT_CONFIGURED": "Login account creation is not configured for this organization. Please contact the platform administrator.",
@@ -6031,6 +6089,12 @@
       "empty": "No companies found.",
       "codePlaceholder": "e.g. AIFL-HQ, SUB-001",
       "codeHint": "Unique company code identifier",
+      "logo": "Company logo",
+      "logoHint": "Shown centered on the cover page of generated LHA reports. PNG or JPEG, up to 512 KB.",
+      "logoChoose": "Choose image",
+      "logoRemove": "Remove logo",
+      "logoErrorType": "Use a PNG or JPEG image.",
+      "logoErrorSize": "The image must be at most 512 KB.",
       "namePlaceholder": "e.g. PT AIFL Indonesia",
       "nameHint": "Common operational name",
       "legalNamePlaceholder": "e.g. PT Astra International Financial Logistics Tbk",
@@ -6257,6 +6321,20 @@
         "address": "Address",
         "status": "Status"
       }
+    },
+    "referenceRegion": {
+      "countryPlaceholder": "Select a country",
+      "provincePlaceholder": "Select a province",
+      "cityPlaceholder": "Select a city / regency",
+      "cityPlaceholderAll": "Select a city / regency (all provinces)",
+      "searchPlaceholder": "Search...",
+      "countryTypePlaceholder": "Type the country",
+      "provinceTypePlaceholder": "Type the province",
+      "cityTypePlaceholder": "Type the city / regency",
+      "loadFailed": "The reference list could not be loaded. You can type the value instead.",
+      "retry": "Retry",
+      "savedValue": "{value} (saved value)",
+      "unlistedHint": "This saved value is not in the reference list. It is kept as it is unless you change it."
     },
     "region": {
       "title": "Region Management",
@@ -6741,6 +6819,26 @@
     }
   },
   "siteGenerator": {
+    "company": {
+      "name": "Company name",
+      "nameTooltip": "The client's own company, added to its master data. The admin can edit it later.",
+      "nameError": "Enter {min} to {max} characters.",
+      "type": "Company status",
+      "typeTooltip": "Where this company sits in the client's group structure.",
+      "logo": "Company logo",
+      "logoTooltip": "Shown centered on the cover page of generated LHA reports. Optional. PNG or JPEG, up to 512 KB.",
+      "logoChoose": "Choose image",
+      "logoRemove": "Remove",
+      "logoErrorType": "Use a PNG or JPEG image.",
+      "logoErrorSize": "The image must be at most 512 KB.",
+      "logoAdded": "Logo added",
+      "logoNone": "No logo",
+      "types": {
+        "holding": "Holding",
+        "subsidiary": "Subsidiary",
+        "branch": "Branch"
+      }
+    },
     "regionPreset": {
       "label": "Initial regions",
       "tooltip": "Seeds a starting region list into the tenant's Master Data (region_preset). Tenant admins can change it afterwards.",
@@ -7520,7 +7618,12 @@
       "deleteFailed": "Failed to delete the report.",
       "wordDownloadFailed": "Failed to download the LHA Word document.",
       "loadFailed": "Failed to load audit result reports.",
-      "loadFindingsFailed": "Failed to load recent findings."
+      "loadFindingsFailed": "Failed to load recent findings.",
+      "finalizeBlockedTitle": "The LHA cannot be finalized yet",
+      "staleTitle": "This LHA was changed by someone else",
+      "staleMessage": "Your edits are still on this screen but have not been saved. Reload to load the latest version; this replaces your unsaved edits.",
+      "reload": "Reload latest version",
+      "reloadMissing": "This LHA no longer exists."
     },
     "assignmentLetter": {
       "created": "Assignment letter created successfully.",

@@ -77,6 +77,9 @@ type AuditReportFinding struct {
 	// ActionPlans are the agreed action plans (Rencana Aksi). When empty the
 	// legacy single Action string is rendered as one row.
 	ActionPlans []FindingActionPlan `json:"actionPlans,omitempty"`
+	// SourceCauseID is the id of the AOI (WorkingPaperCause) the finding was
+	// copied from; empty for manual, fieldwork and older findings.
+	SourceCauseID string `json:"sourceCauseId,omitempty"`
 }
 
 // FindingActionPlan is one row of the "Rencana Aksi" table of a finding.
@@ -396,6 +399,16 @@ func IsLHARejectedOrCancelled(status string) bool {
 	return containsStatus(lhaRejectedStatuses, lhaStatusKey(status))
 }
 
+// lhaEditableStatuses are the draft and returned states in which the server may
+// still write approved AOIs into a report. Anything else (in review, approved,
+// rejected, cancelled, unknown) is never changed by the server.
+var lhaEditableStatuses = []string{"", "DRAFT", "RETURNED", "REVISION", "NEEDS REVISION", "REVISION REQUIRED"}
+
+// IsLHAEditable reports whether a report is still in draft or returned state
+func IsLHAEditable(status string) bool {
+	return containsStatus(lhaEditableStatuses, lhaStatusKey(status))
+}
+
 // IsLHAInReview reports whether an AuditResultReport status means the report is
 // submitted and waiting on review or CAE approval (not yet approved).
 func IsLHAInReview(status string) bool {
@@ -470,6 +483,20 @@ func AssignFindingIDs(incoming, stored []AuditReportFinding) []AuditReportFindin
 			out[i].ID = uuid.NewString()
 		}
 		used[out[i].ID] = true
+	}
+
+	// A client that does not send sourceCauseId back must not unlink the
+	// finding from its AOI
+	causeByID := make(map[string]string, len(stored))
+	for _, f := range stored {
+		if id, ok := canonicalFindingID(f.ID); ok && f.SourceCauseID != "" {
+			causeByID[id] = f.SourceCauseID
+		}
+	}
+	for i := range out {
+		if out[i].SourceCauseID == "" {
+			out[i].SourceCauseID = causeByID[out[i].ID]
+		}
 	}
 	return out
 }

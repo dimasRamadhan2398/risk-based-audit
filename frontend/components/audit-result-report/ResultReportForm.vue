@@ -246,7 +246,7 @@
                   </div>
 
                   <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <UTooltip :text="t('auditResultReport.editor.form.syncDescription')">
+                    <UTooltip v-if="!lhaLocked" :text="t('auditResultReport.editor.form.syncDescription')">
                       <UButton
                         :label="t('auditResultReport.editor.form.sync')"
                         size="sm"
@@ -670,6 +670,7 @@
                   </p>
                   <div class="flex justify-center gap-2 pt-2">
                     <UButton
+                      v-if="!lhaLocked"
                       :label="t('auditResultReport.editor.form.sync')"
                       size="sm"
                       color="secondary"

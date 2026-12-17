@@ -3,9 +3,11 @@ package company
 import (
 	"master-service/models"
 	"master-service/pkg/base"
+	"master-service/pkg/companylogo"
 	"master-service/pkg/response"
 	"master-service/pkg/validations"
 	companySvc "master-service/services/company"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -45,12 +47,20 @@ type UpdateCompanyRequest struct {
 	IsActive    *bool   `json:"is_active"`
 }
 
+// SetLogoRequest carries the logo as a data URL: "data:image/png;base64,...".
+type SetLogoRequest struct {
+	Logo string `json:"logo" binding:"required"`
+}
+
 type CompanyControllerInterface interface {
 	FindAll(ctx *gin.Context)
 	FindById(ctx *gin.Context)
 	Create(ctx *gin.Context)
 	Update(ctx *gin.Context)
 	Delete(ctx *gin.Context)
+	GetLogo(ctx *gin.Context)
+	SetLogo(ctx *gin.Context)
+	DeleteLogo(ctx *gin.Context)
 }
 type CompanyController struct {
 	*base.BaseController
@@ -251,4 +261,52 @@ func (d *CompanyController) Delete(ctx *gin.Context) {
 		return
 	}
 	response.OK(ctx, "Company deleted successfully", nil)
+}
+
+// GetLogo serves the logo bytes with their image type. Raw body, not the JSON envelope,
+// so an <img> or audit-service can use it directly.
+func (d *CompanyController) GetLogo(ctx *gin.Context) {
+	baseService := base.NewBaseService().WithContext(ctx.Request.Context())
+	company, err := d.companySvc.FindById(baseService, ctx.Param("id"))
+	if err != nil {
+		d.RespondError(ctx, err)
+		return
+	}
+	if len(company.LogoData) == 0 {
+		response.NotFound(ctx, "Company has no logo")
+		return
+	}
+	ctx.Header("Cache-Control", "private, max-age=300")
+	ctx.Data(http.StatusOK, company.LogoMime, company.LogoData)
+}
+
+// SetLogo stores a PNG or JPEG logo (data URL in the body, at most 512 KiB).
+func (d *CompanyController) SetLogo(ctx *gin.Context) {
+	var req SetLogoRequest
+	if !d.ValidateRequest(ctx, &req) {
+		return
+	}
+	mime, data, err := companylogo.ParseDataURL(req.Logo)
+	if err != nil {
+		response.BadRequest(ctx, err.Error())
+		return
+	}
+	baseService := base.NewBaseService().WithContext(ctx.Request.Context())
+	company, err := d.companySvc.SetLogo(baseService, ctx.Param("id"), mime, data)
+	if err != nil {
+		d.RespondError(ctx, err)
+		return
+	}
+	response.OK(ctx, "Company logo saved", company)
+}
+
+// DeleteLogo removes the company's logo.
+func (d *CompanyController) DeleteLogo(ctx *gin.Context) {
+	baseService := base.NewBaseService().WithContext(ctx.Request.Context())
+	company, err := d.companySvc.DeleteLogo(baseService, ctx.Param("id"))
+	if err != nil {
+		d.RespondError(ctx, err)
+		return
+	}
+	response.OK(ctx, "Company logo removed", company)
 }

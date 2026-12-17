@@ -101,20 +101,13 @@ func TestGenerateAuditReportDocx_WithUpdatedSampleDataAndWorkingPaper(t *testing
 		},
 	}
 
-	docxBytes, err := docxbuilder.GenerateAuditReportDocx(
-		report,
-		st,
-		nil,
-		nil,
-		nil,
-		fieldworkSamples,
-		wpHeader,
-		nil,
-		wpSamples,
-		nil,
-		nil,
-		nil,
-	)
+	docxBytes, err := docxbuilder.GenerateAuditReportDocx(docxbuilder.LHAData{
+		Report:           report,
+		Letter:           st,
+		FieldworkSamples: fieldworkSamples,
+		WPHeader:         wpHeader,
+		WPSamples:        wpSamples,
+	})
 
 	require.NoError(t, err)
 	require.NotEmpty(t, docxBytes)
@@ -138,14 +131,16 @@ func TestGenerateAuditReportDocx_WithUpdatedSampleDataAndWorkingPaper(t *testing
 
 	require.NotEmpty(t, docXmlContent, "word/document.xml should be present in docx")
 
-	// The LHA follows the agreed layout: fieldwork and test-sample dumps are
-	// no longer part of it; scope comes from the working paper activities.
+	// Scope comes from the working paper activities; fieldwork and test samples
+	// follow as tables.
 	assert.True(t, strings.Contains(docXmlContent, "1. Surat Tugas"))
 	assert.True(t, strings.Contains(docXmlContent, "ST-001/SKAI/2026"))
 	assert.True(t, strings.Contains(docXmlContent, "1. Verifikasi dokumen voucher pembayaran kas"))
 	assert.True(t, strings.Contains(docXmlContent, "2. Konfirmasi otorisasi pejabat berwenang"))
 	assert.True(t, strings.Contains(docXmlContent, "2026-03-01 s/d 2026-03-31"))
-	assert.False(t, strings.Contains(docXmlContent, "Bukti_pengeluaran"))
+	for _, want := range []string{"BPK-2026-001", "bukti_pengeluaran_kas_001.pdf", "150 Transaksi", "Voucher Pembayaran V-101", "Tidak Efektif"} {
+		assert.Contains(t, docXmlContent, want)
+	}
 }
 
 func TestGenerateAuditReportDocx_SignaturesBlockAndImages(t *testing.T) {
@@ -180,11 +175,7 @@ func TestGenerateAuditReportDocx_SignaturesBlockAndImages(t *testing.T) {
 		CompanyName:  "PT AIFL Indonesia",
 	}
 
-	docxBytes, err := docxbuilder.GenerateAuditReportDocx(
-		report,
-		st,
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-	)
+	docxBytes, err := docxbuilder.GenerateAuditReportDocx(docxbuilder.LHAData{Report: report, Letter: st})
 	require.NoError(t, err)
 	require.NotEmpty(t, docxBytes)
 

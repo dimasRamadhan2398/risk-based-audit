@@ -226,6 +226,86 @@
                 />
               </AppFormField>
 
+              <!-- The tenant's own company, created in its master data -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <AppFormField
+                  :label="t('siteGenerator.company.name')"
+                  :tooltip="t('siteGenerator.company.nameTooltip')"
+                  :error="form.companyName && !isValidCompanyName(form.companyName) ? t('siteGenerator.company.nameError', { min: COMPANY_NAME_MIN, max: COMPANY_NAME_MAX }) : undefined"
+                  required
+                >
+                  <UInput
+                    v-model="form.companyName"
+                    :placeholder="t('siteGenerator.organization.clientNamePlaceholder')"
+                    :maxlength="COMPANY_NAME_MAX"
+                    class="w-full"
+                    @update:model-value="isCompanyNameTouched = true"
+                  />
+                </AppFormField>
+
+                <AppFormField
+                  :label="t('siteGenerator.company.type')"
+                  :tooltip="t('siteGenerator.company.typeTooltip')"
+                  required
+                >
+                  <USelect
+                    v-model="form.companyType"
+                    :items="companyTypeItems"
+                    class="w-full"
+                  />
+                </AppFormField>
+              </div>
+
+              <!-- Company logo (optional): centered on the cover page of the LHA -->
+              <div class="p-3.5 rounded-xl border border-gray-200 dark:border-neutral-800 flex items-center gap-4">
+                <div class="w-16 h-16 rounded-lg border border-dashed border-gray-300 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-900 flex items-center justify-center overflow-hidden shrink-0">
+                  <img
+                    v-if="form.companyLogo"
+                    :src="form.companyLogo"
+                    alt=""
+                    class="max-w-full max-h-full object-contain"
+                  >
+                  <UIcon
+                    v-else
+                    name="i-lucide-image"
+                    class="w-6 h-6 text-gray-400"
+                  />
+                </div>
+                <div class="flex-1 min-w-0 space-y-1.5">
+                  <p class="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                    {{ t('siteGenerator.company.logo') }}
+                  </p>
+                  <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                    {{ t('siteGenerator.company.logoTooltip') }}
+                  </p>
+                  <p
+                    v-if="logoError"
+                    class="text-[11px] text-red-600 dark:text-red-400"
+                  >
+                    {{ logoError === 'type' ? t('siteGenerator.company.logoErrorType') : t('siteGenerator.company.logoErrorSize') }}
+                  </p>
+                  <div class="flex items-center gap-3">
+                    <label class="cursor-pointer px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-300 dark:border-neutral-700 hover:bg-gray-100 dark:hover:bg-neutral-800 transition-colors">
+                      {{ t('siteGenerator.company.logoChoose') }}
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg"
+                        class="sr-only"
+                        @change="onLogoPicked"
+                      >
+                    </label>
+                    <button
+                      v-if="form.companyLogo"
+                      type="button"
+                      class="text-xs font-semibold text-red-600 dark:text-red-400 hover:underline"
+                      @click="clearLogo"
+                    >
+                      {{ t('siteGenerator.company.logoRemove') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <!-- Environment -->
               <div class="flex items-center justify-between pb-0.5 gap-3 flex-wrap">
                 <label class="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-1.5">
@@ -915,6 +995,11 @@ import {
   ADMIN_NAME_MIN,
   CLIENT_NAME_MAX,
   CLIENT_NAME_MIN,
+  COMPANY_NAME_MAX,
+  COMPANY_NAME_MIN,
+  COMPANY_TYPES,
+  COMPANY_TYPE_DEFAULT,
+  companyLogoFileError,
   DEFAULT_BASE_DOMAIN,
   HEALTH_TIMEOUT_DEFAULT,
   HEALTH_TIMEOUT_MAX,
@@ -930,6 +1015,7 @@ import {
   isTerminalJobStatus,
   isValidAdminName,
   isValidClientName,
+  isValidCompanyName,
   isValidHealthTimeout,
   isValidEmail,
   isValidHostname,
@@ -940,6 +1026,7 @@ import {
   suggestSlug,
   tenantDatabases,
   tenantStoragePath,
+  type CompanyType,
   type JobStatus,
   type NextPorts,
   type ProvisioningErrorKind,
@@ -975,6 +1062,10 @@ const submitError = ref<{ kind: ProvisioningErrorKind, message?: string } | null
 
 const emptyForm = () => ({
   clientName: '',
+  companyName: '',
+  companyType: COMPANY_TYPE_DEFAULT as CompanyType,
+  // Data URL of the optional logo (PNG or JPEG); sent to the provisioner as company_logo
+  companyLogo: null as string | null,
   slug: '',
   mode: 'local' as ProvisioningMode,
   baseDomain: DEFAULT_BASE_DOMAIN,
@@ -995,6 +1086,30 @@ const emptyForm = () => ({
 
 const form = reactive(emptyForm())
 const isSlugTouched = ref(false)
+const isCompanyNameTouched = ref(false)
+const logoError = ref<'type' | 'size' | null>(null)
+
+const readFileAsDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader()
+  reader.onload = () => resolve(String(reader.result))
+  reader.onerror = () => reject(reader.error)
+  reader.readAsDataURL(file)
+})
+
+const onLogoPicked = async (event: Event) => {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = '' // allow picking the same file again
+  if (!file) return
+  logoError.value = companyLogoFileError(file)
+  if (logoError.value) return
+  form.companyLogo = await readFileAsDataUrl(file)
+}
+
+const clearLogo = () => {
+  form.companyLogo = null
+  logoError.value = null
+}
 
 const steps = computed(() => [
   { id: 1, title: t('siteGenerator.steps.organization') },
@@ -1014,8 +1129,14 @@ const regionPresetItems = computed(() => REGION_PRESETS.map(p => ({
   description: t(`siteGenerator.regionPreset.options.${p}.description`)
 })))
 
+const companyTypeItems = computed(() => COMPANY_TYPES.map(value => ({
+  value,
+  label: t(`siteGenerator.company.types.${value}`)
+})))
+
 watch(() => form.clientName, (name) => {
   if (!isSlugTouched.value) form.slug = suggestSlug(name)
+  if (!isCompanyNameTouched.value) form.companyName = name
 })
 
 const onSlugInput = () => {
@@ -1054,6 +1175,7 @@ const healthTimeoutError = computed(() => isHealthTimeoutOk()
 const isStepValid = (step: number) => {
   if (step === 1) {
     return isValidClientName(form.clientName)
+      && isValidCompanyName(form.companyName)
       && isValidSlug(form.slug)
       && (form.mode === 'local' || isValidHostname(form.baseDomain))
   }
@@ -1073,6 +1195,8 @@ const reviewRows = computed(() => {
     : t('siteGenerator.review.portsValue', { frontend: form.fePort ?? '', api: form.apiPort ?? '' })
   return [
     { label: t('siteGenerator.review.organization'), value: form.clientName, mono: false },
+    { label: t('siteGenerator.company.name'), value: `${form.companyName.trim()} (${t(`siteGenerator.company.types.${form.companyType}`)})`, mono: false },
+    { label: t('siteGenerator.company.logo'), value: form.companyLogo ? t('siteGenerator.company.logoAdded') : t('siteGenerator.company.logoNone'), mono: false },
     { label: t('siteGenerator.review.slug'), value: form.slug, mono: true },
     { label: t('siteGenerator.review.environment'), value: form.mode === 'local' ? t('siteGenerator.review.localEnvironment') : t('siteGenerator.review.productionEnvironment'), mono: false },
     { label: t('siteGenerator.review.portalUrl'), value: expectedFrontendUrl.value, mono: true },
@@ -1206,6 +1330,8 @@ const handleProvision = async () => {
 const startNewJob = () => {
   Object.assign(form, emptyForm())
   isSlugTouched.value = false
+  isCompanyNameTouched.value = false
+  logoError.value = null
   submitError.value = null
   showCli.value = false
   currentStep.value = 1

@@ -12,6 +12,7 @@ import (
 	"audit-service/pkg/servicetoken"
 	atrsvc "audit-service/services/action_taken_report"
 	icsvc "audit-service/services/ic_assessment"
+	lhasnapshot "audit-service/services/lha_snapshot"
 
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
@@ -193,9 +194,11 @@ func allAuditModels() []interface{} {
 		&models.WorkingPaperRisk{},
 		&models.WorkingPaperSample{},
 		&models.WorkingPaperCause{},
+		&models.WorkingPaperCauseEvidence{},
 		&models.WorkingPaperPlan{},
 		&models.WorkingPaper{},
 		&models.AuditResultReport{},
+		&models.AuditResultReportAOISnapshot{},
 		&models.ExecutiveSummary{},
 		&models.ActionTakenReport{},
 		&models.ActionTakenReportEvidence{},
@@ -279,6 +282,11 @@ func runMigrateUp(cmd *cobra.Command, args []string) error {
 
 	normalizeExecutiveSummaryRiskCounts(db)
 
+	if err := freezeApprovedReportAOIs(db); err != nil {
+		logger.Fatal("Failed to freeze the AOIs of approved audit result reports", logger.LogField("error", err))
+		return err
+	}
+
 	if err := migrateICAssessment(db); err != nil {
 		logger.Fatal("Failed to finish the internal control assessment migration", logger.LogField("error", err))
 		return err
@@ -286,6 +294,17 @@ func runMigrateUp(cmd *cobra.Command, args []string) error {
 
 	logger.Info("Database migration completed successfully!")
 	return nil
+}
+
+// freezeApprovedReportAOIs snapshots the AOIs of reports approved before AOI
+// approval existed (services/lha_snapshot). Idempotent; serve runs it on
+// startup as well, before any AOI can be changed.
+func freezeApprovedReportAOIs(db *gorm.DB) error {
+	n, err := lhasnapshot.BackfillApproved(db)
+	if n > 0 {
+		logger.Info("AOIs of approved audit result reports frozen", logger.LogField("reports", n))
+	}
+	return err
 }
 
 // migrateICAssessment runs after AutoMigrate of the ic_* tables: the partial
@@ -471,8 +490,10 @@ func runMigrateDown(cmd *cobra.Command, args []string) error {
 		"audit_completion_snapshots",
 		"work_plan_realizations",
 		"kpi_achievements",
+		"audit_result_report_aoi_snapshots",
 		"audit_result_reports",
 		"working_paper_plans",
+		"working_paper_cause_evidences",
 		"working_paper_causes",
 		"working_paper_samples",
 		"working_paper_risks",
@@ -550,8 +571,10 @@ func runMigrateStatus(cmd *cobra.Command, args []string) error {
 		"working_paper_risks",
 		"working_paper_samples",
 		"working_paper_causes",
+		"working_paper_cause_evidences",
 		"working_paper_plans",
 		"audit_result_reports",
+		"audit_result_report_aoi_snapshots",
 		"action_taken_reports",
 		"action_taken_report_evidences",
 		"kpi_achievements",

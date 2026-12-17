@@ -10,6 +10,26 @@
         @submit.prevent="handleSubmit"
       >
         <div class="space-y-6">
+          <!-- No company yet: a VMG has nothing to belong to -->
+          <UAlert
+            v-if="store.hasNoCompany"
+            :title="t('setupChecklist.addCompanyFirst.title')"
+            :description="t('setupChecklist.addCompanyFirst.description')"
+            color="warning"
+            variant="soft"
+            icon="i-lucide-building-2"
+          >
+            <template #actions>
+              <UButton
+                to="/master/company"
+                :label="t('setupChecklist.addCompanyFirst.action')"
+                color="warning"
+                size="sm"
+                @click="() => { store.isModalOpen = false }"
+              />
+            </template>
+          </UAlert>
+
           <!-- Error Alert -->
           <UAlert
             v-if="store.errorMsg"
@@ -176,6 +196,7 @@
               variant="solid"
               class="w-full sm:w-auto font-bold"
               :loading="store.saving"
+              :disabled="store.hasNoCompany"
             />
           </div>
         </div>

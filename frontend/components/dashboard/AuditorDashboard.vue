@@ -1701,7 +1701,7 @@ const draftFindingsList = computed(() => {
   if (targetLetter) {
     if (typeof auditResultStore.getLocalAutoFindings === 'function') {
       try {
-        const autoFindings = auditResultStore.getLocalAutoFindings(targetLetter)
+        const autoFindings = auditResultStore.getLocalAutoFindings(targetLetter, { includeUnapproved: true })
         if (Array.isArray(autoFindings)) {
           autoFindings.forEach((f) => {
             addFinding(f.title, f.category, targetLetter, f.source || 'Digital Working Paper (KKA)')
@@ -1715,7 +1715,7 @@ const draftFindingsList = computed(() => {
     combinedFieldworkList.value.forEach((item) => {
       if (typeof auditResultStore.getLocalAutoFindings === 'function') {
         try {
-          const autoFindings = auditResultStore.getLocalAutoFindings(item.letterNumber)
+          const autoFindings = auditResultStore.getLocalAutoFindings(item.letterNumber, { includeUnapproved: true })
           if (Array.isArray(autoFindings)) {
             autoFindings.forEach((f) => {
               addFinding(f.title, f.category, item.letterNumber, f.source || 'Digital Working Paper (KKA)')

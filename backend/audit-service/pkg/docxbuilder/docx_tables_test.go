@@ -61,7 +61,7 @@ func TestGenerateAuditReportDocx_FindingTables(t *testing.T) {
 		},
 	}
 	causes := []models.WorkingPaperCause{{Condition: "Kondisi X", RootCause: []models.RootCauseItem{{Method: "People", W1: "a", W2: "b", W3: "c"}}}}
-	b, err := docxbuilder.GenerateAuditReportDocx(report, &models.AssignmentLetter{}, nil, nil, nil, nil, nil, nil, nil, causes, nil, nil)
+	b, err := docxbuilder.GenerateAuditReportDocx(docxbuilder.LHAData{Report: report, Letter: &models.AssignmentLetter{}, WPCauses: causes})
 	require.NoError(t, err)
 	doc := docXML(t, b)
 
@@ -69,7 +69,9 @@ func TestGenerateAuditReportDocx_FindingTables(t *testing.T) {
 		"Why-1", "Why-2", "Why-3", "Kategori Temuan: Sangat Signifikan", "Kategori Temuan: Major",
 		"Rencana Aksi (Setelah disepakati dengan auditi) / Rencana Tindak Lanjut",
 		">Rencana Aksi<", ">Target Penyelesaian<", ">PIC<", ">Final Approver<", ">Evidence<",
-		"Temuan &lt;A&gt; &amp; B", "baris2", "Perbaiki SOP", "Legacy action", "1. Surat Tugas", "2. Obyek Audit", "3. Risiko yang diaudit", "4. Ruang Lingkup Audit", "5. Periode Audit", "6. Tanggal Audit", "7. HASIL (TEMUAN) AUDIT PERIODE INI",
+		"Temuan &lt;A&gt; &amp; B", "baris2", "Perbaiki SOP", "Legacy action",
+		// the only section with data, so it is numbered 1
+		"1. HASIL (TEMUAN) AUDIT PERIODE INI",
 		">Eksternal<", ">Policy<",
 	} {
 		require.Contains(t, doc, want)

@@ -290,10 +290,16 @@ services:
       NUXT_PUBLIC_RISK_SERVICE_BASE_URL: /api/v1
       NUXT_PUBLIC_MASTER_SERVICE_BASE_URL: /api/v1
 
-      # Server-side proxy target: this tenant's gateway, by container alias.
+      # Server-side proxy targets: this tenant's gateway, by container alias.
+      # Read at runtime by frontend/server/middleware/api-proxy.ts. All four
+      # must point at kong-__SLUG__: an unset one can fall back to the value baked
+      # into the shared .output at build time, which is the production gateway
+      # ("kong" on rb_audit_network). /uploads and /api/python-ai are routed by
+      # this tenant's kong.yml (audit-service and python-ai-service).
       API_BASE_URL_SERVER: http://kong-__SLUG__:8080/api/v1/**
       ANALYTICS_API_BASE_URL_SERVER: http://kong-__SLUG__:8080/api/analytics/**
       PYTHON_AI_BASE_URL_SERVER: http://kong-__SLUG__:8080/api/python-ai/**
+      UPLOADS_BASE_URL_SERVER: http://kong-__SLUG__:8080/uploads/**
     networks:
       - rb_audit_network
     restart: unless-stopped

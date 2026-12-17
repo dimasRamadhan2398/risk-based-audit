@@ -27,6 +27,11 @@ type Acceptance struct {
 	Version      string     `json:"version"`
 }
 
+// StatusError is a non-200 answer of auth-service
+type StatusError struct{ Status int }
+
+func (e *StatusError) Error() string { return fmt.Sprintf("auth-service answered %d", e.Status) }
+
 // AcceptanceSummary calls GET /api/v1/confidentiality/acceptance-summary
 // ?employee_codes=a,b,c with the caller's token, in chunks of
 // MaxAcceptanceCodes. Any failure is returned as an error ("could not check").
@@ -73,7 +78,7 @@ func (c *Client) acceptanceChunk(ctx context.Context, authorization string, code
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-		return nil, fmt.Errorf("auth-service answered %d", resp.StatusCode)
+		return nil, &StatusError{Status: resp.StatusCode}
 	}
 	var body struct {
 		Data json.RawMessage `json:"data"`

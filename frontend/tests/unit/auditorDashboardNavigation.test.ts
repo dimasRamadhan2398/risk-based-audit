@@ -28,7 +28,8 @@ describe('Auditor Dashboard Store Integration & Navigation Safety', () => {
         workingPaperId: 'ST-001/SKAI/2026',
         condition: 'Sistem otentikasi belum memiliki multi-factor authentication (MFA)',
         criteria: 'Kebijakan Keamanan Sistem Informasi',
-        impact: 'Risiko akses tidak sah'
+        impact: 'Risiko akses tidak sah',
+        approvalStatus: 'APPROVED'
       }
     ] as any
 

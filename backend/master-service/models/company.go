@@ -38,9 +38,15 @@ type Company struct {
 	Website       string         `gorm:"type:varchar(200)" json:"website"`
 	IsActive      bool           `gorm:"default:true" json:"is_active"`
 	EstablishedAt *time.Time     `json:"established_at,omitempty"`
-	CreatedAt     time.Time      `json:"created_at"`
-	UpdatedAt     time.Time      `json:"updated_at"`
-	DeletedAt     gorm.DeletedAt `gorm:"index" json:"-"`
+
+	// Company logo (PNG or JPEG, at most 512 KiB). Served by GET /companies/:id/logo;
+	// the JSON only says whether one is set (has_logo).
+	LogoData []byte `gorm:"type:bytea" json:"-"`
+	LogoMime string `gorm:"type:varchar(30)" json:"-"`
+
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
+	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
 
 func (c Company) MarshalJSON() ([]byte, error) {
@@ -49,9 +55,11 @@ func (c Company) MarshalJSON() ([]byte, error) {
 		Alias
 		CompanyCode string `json:"company_code"`
 		CompanyName string `json:"company_name"`
+		HasLogo     bool   `json:"has_logo"`
 	}{
 		Alias:       Alias(c),
 		CompanyCode: c.CompanyCode,
 		CompanyName: c.CompanyName,
+		HasLogo:     len(c.LogoData) > 0,
 	})
 }

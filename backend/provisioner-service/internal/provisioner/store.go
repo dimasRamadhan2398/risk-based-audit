@@ -31,6 +31,20 @@ func NewStore(dataDir string) (*Store, error) {
 
 func (s *Store) jobDir(id string) string { return filepath.Join(s.dir, id) }
 
+// LogoPath is where a job's company logo file lives (raw PNG or JPEG bytes).
+func (s *Store) LogoPath(id string) string { return filepath.Join(s.jobDir(id), "company-logo") }
+
+// SaveCompanyLogo writes the logo bytes into the job's directory (mode 0600).
+func (s *Store) SaveCompanyLogo(id string, data []byte) error {
+	if !idPattern.MatchString(id) {
+		return fmt.Errorf("invalid job id %q", id)
+	}
+	if err := os.MkdirAll(s.jobDir(id), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.LogoPath(id), data, 0o600)
+}
+
 // SaveJob writes job.json atomically (temp file + rename).
 func (s *Store) SaveJob(j *Job) error {
 	if !idPattern.MatchString(j.ID) {

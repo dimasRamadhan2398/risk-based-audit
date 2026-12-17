@@ -92,9 +92,18 @@ func IsFileOrExportRoute(fullPath string) bool {
 
 // DenyViewerFiles refuses a VIEWER-only caller on file, download, inline view,
 // evidence, media and export routes (matched on the route pattern, so it must
-// run as route/group middleware, not as engine.Use).
-func DenyViewerFiles() gin.HandlerFunc {
+// run as route/group middleware, not as engine.Use). allow holds
+// "METHOD /full/route/path" entries whose handler makes its own check.
+func DenyViewerFiles(allow ...string) gin.HandlerFunc {
+	allowed := make(map[string]struct{}, len(allow))
+	for _, a := range allow {
+		allowed[a] = struct{}{}
+	}
 	return func(c *gin.Context) {
+		if _, ok := allowed[c.Request.Method+" "+c.FullPath()]; ok {
+			c.Next()
+			return
+		}
 		if IsViewerOnly(c) && IsFileOrExportRoute(c.FullPath()) {
 			viewerForbidden(c, "Viewer accounts cannot access files or exports")
 			return

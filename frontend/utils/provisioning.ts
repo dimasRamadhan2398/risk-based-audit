@@ -12,6 +12,9 @@ export type StepStatus = 'pending' | 'running' | 'done' | 'skipped' | 'failed'
 /** Initial region list seeded into the tenant's master-service (docs/region-master-plan.md section 5). */
 export type RegionPreset = 'none' | 'domestic' | 'international' | 'mixed'
 
+/** Type of the tenant's own company, created in its master-service. */
+export type CompanyType = 'holding' | 'subsidiary' | 'branch'
+
 export interface ProvisioningStep {
   key: string
   index: number
@@ -75,6 +78,11 @@ export interface CreateJobBody {
   health_timeout_seconds?: number
   /** Always sent; `none` seeds no regions. */
   region_preset: RegionPreset
+  /** Sent together, only when a company name is given. */
+  company_name?: string
+  company_type?: CompanyType
+  /** Optional logo data URL (PNG or JPEG, at most COMPANY_LOGO_MAX_BYTES). Only with company_name. */
+  company_logo?: string
 }
 
 export interface NextPorts {
@@ -120,6 +128,20 @@ export const HEALTH_TIMEOUT_MAX = 900
 export const HEALTH_TIMEOUT_DEFAULT = 120
 export const REGION_PRESETS: ReadonlyArray<RegionPreset> = ['none', 'domestic', 'international', 'mixed']
 export const REGION_PRESET_DEFAULT: RegionPreset = 'none'
+export const COMPANY_NAME_MIN = 2
+export const COMPANY_NAME_MAX = 150
+export const COMPANY_TYPES: ReadonlyArray<CompanyType> = ['holding', 'subsidiary', 'branch']
+export const COMPANY_TYPE_DEFAULT: CompanyType = 'holding'
+/** Company logo limits; the same as master-service (companylogo.MaxBytes) and the provisioner. */
+export const COMPANY_LOGO_MAX_BYTES = 512 * 1024
+export const COMPANY_LOGO_TYPES: ReadonlyArray<string> = ['image/png', 'image/jpeg']
+
+/** Why a picked logo file cannot be used, or null when it can. Checked in the browser before upload. */
+export const companyLogoFileError = (file: { type: string, size: number }): 'type' | 'size' | null => {
+  if (!COMPANY_LOGO_TYPES.includes(file.type)) return 'type'
+  if (file.size > COMPANY_LOGO_MAX_BYTES) return 'size'
+  return null
+}
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const HOSTNAME_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
@@ -130,6 +152,10 @@ export const isValidHostname = (host: string) => HOSTNAME_PATTERN.test(host.trim
 export const isValidClientName = (name: string) => {
   const n = name.trim().length
   return n >= CLIENT_NAME_MIN && n <= CLIENT_NAME_MAX
+}
+export const isValidCompanyName = (name: string) => {
+  const n = name.trim().length
+  return n >= COMPANY_NAME_MIN && n <= COMPANY_NAME_MAX
 }
 export const isValidPort = (port: unknown): port is number =>
   typeof port === 'number' && Number.isInteger(port) && port >= PORT_MIN && port <= PORT_MAX
@@ -207,6 +233,10 @@ export interface ProvisionFormInput {
   healthTimeoutSeconds?: number | null
   /** Optional so older callers default to `none`. */
   regionPreset?: RegionPreset | null
+  companyName?: string
+  companyType?: CompanyType
+  /** Company logo as a data URL (PNG or JPEG). Only sent together with a company name. */
+  companyLogo?: string | null
 }
 
 /** Builds the POST /jobs body: contract fields only, optional ones omitted when not applicable. */
@@ -221,6 +251,12 @@ export const buildCreateJobBody = (f: ProvisionFormInput): CreateJobBody => {
     provision_email: f.mode === 'production' && f.provisionEmail,
     dry_run: f.dryRun,
     region_preset: normalizeRegionPreset(f.regionPreset)
+  }
+  const companyName = f.companyName?.trim()
+  if (companyName) {
+    body.company_name = companyName
+    body.company_type = f.companyType || COMPANY_TYPE_DEFAULT
+    if (f.companyLogo) body.company_logo = f.companyLogo
   }
   const adminName = f.adminName.trim()
   if (adminName) body.admin_name = adminName
@@ -263,6 +299,8 @@ export const buildOnboardCommand = (f: ProvisionFormInput): string => {
   if (f.mode === 'production' && f.allowNoTls) args.push('--allow-no-tls')
   const regionPreset = normalizeRegionPreset(f.regionPreset)
   if (regionPreset !== 'none') args.push('--region-preset', regionPreset)
+  const companyName = f.companyName?.trim()
+  if (companyName) args.push('--company-name', companyName, '--company-type', f.companyType || COMPANY_TYPE_DEFAULT)
   args.push('--', f.slug.trim(), f.clientName.trim())
   return ['./scripts/onboard-tenant.sh', ...args.map(shellQuote)].join(' ')
 }

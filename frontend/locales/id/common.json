@@ -556,6 +556,64 @@
       "placeholder": "Placeholder"
     }
   },
+  "setupChecklist": {
+    "title": "Siapkan AuditSphere",
+    "subtitle": "Selesaikan langkah berikut agar tim Anda siap melakukan audit.",
+    "progress": "{done} dari {total} langkah selesai",
+    "hide": "Sembunyikan daftar periksa",
+    "show": "Tampilkan daftar periksa",
+    "done": "Selesai",
+    "waitingFor": "Selesaikan \"{step}\" terlebih dahulu",
+    "couldNotCheck": "Gagal memeriksa status langkah ini",
+    "retry": "Coba lagi",
+    "steps": {
+      "company": {
+        "title": "Periksa profil perusahaan",
+        "description": "Data organisasi dan pekerjaan audit Anda terhubung dengan perusahaan ini.",
+        "action": "Periksa perusahaan"
+      },
+      "jobRoles": {
+        "title": "Buat jabatan",
+        "description": "Jabatan menjelaskan posisi setiap karyawan dan dapat menentukan hak akses bawaannya.",
+        "action": "Tambah jabatan"
+      },
+      "departments": {
+        "title": "Buat departemen",
+        "description": "Departemen menunjukkan struktur organisasi Anda dan tempat karyawan bertugas.",
+        "action": "Tambah departemen"
+      },
+      "employees": {
+        "title": "Tambahkan karyawan",
+        "description": "Data karyawan diperlukan untuk menempatkan orang pada departemen dan penugasan audit.",
+        "action": "Tambah karyawan"
+      },
+      "logins": {
+        "title": "Berikan akun login kepada tim",
+        "description": "Anggota tim memerlukan akun login untuk masuk ke AuditSphere.",
+        "action": "Kelola akun login"
+      },
+      "vmg": {
+        "title": "Tetapkan visi, misi, dan goals",
+        "description": "Visi, misi, dan goals menjaga perencanaan audit selaras dengan arah organisasi Anda.",
+        "action": "Isi visi dan misi"
+      },
+      "charter": {
+        "title": "Tambahkan Audit Charter",
+        "description": "Audit Charter menetapkan secara resmi tujuan, wewenang, dan tanggung jawab audit internal.",
+        "action": "Tambah Audit Charter"
+      },
+      "riskProfile": {
+        "title": "Buat profil risiko pertama",
+        "description": "Profil risiko membantu Anda menentukan area yang perlu diaudit lebih dahulu.",
+        "action": "Buat profil risiko"
+      }
+    },
+    "addCompanyFirst": {
+      "title": "Tambahkan perusahaan terlebih dahulu",
+      "description": "Visi, misi, dan goals melekat pada perusahaan, jadi tambahkan perusahaan sebelum mengisi formulir ini.",
+      "action": "Tambah perusahaan"
+    }
+  },
   "auditExecution": {
     "resetFilter": "Reset",
     "title": "Audit Execution Status",
@@ -1575,12 +1633,12 @@
       "factorCreateFailed": "Gagal membuat faktor risiko standar.",
       "factorUpdateFailed": "Gagal memperbarui faktor risiko standar.",
       "factorDeleteFailed": "Gagal menghapus faktor risiko standar.",
-    "factorRemoved": "Faktor berhasil dihapus dari daftar korporat.",
-    "nameRequired": "Nama faktor wajib diisi.",
-    "guidelinesRequired": "Semua panduan skala penilaian (1 - 5) wajib diisi.",
-    "scoreGuidelineRequired": "Panduan skor {score} wajib diisi.",
-    "operationFailed": "Operasi gagal.",
-    "deleteFailed": "Gagal menghapus faktor."
+      "factorRemoved": "Faktor berhasil dihapus dari daftar korporat.",
+      "nameRequired": "Nama faktor wajib diisi.",
+      "guidelinesRequired": "Semua panduan skala penilaian (1 - 5) wajib diisi.",
+      "scoreGuidelineRequired": "Panduan skor {score} wajib diisi.",
+      "operationFailed": "Operasi gagal.",
+      "deleteFailed": "Gagal menghapus faktor."
     },
     "scoreLabels": {
       "1": "Rendah (1)",
@@ -4200,9 +4258,9 @@
       "actionEvidence": "Evidence",
       "actionEvidencePlaceholder": "Contoh: Dokumen SOP revisi, berita acara implementasi, screenshot sistem...",
       "pic": "PIC (Manager/Supervisor)",
-      "picPlaceholder": "Pilih dari karyawan atau ketik nama PIC (Manager/Supervisor)...",
+      "picPlaceholder": "Cari dan pilih PIC (Supervisor/Manager)...",
       "finalApprover": "Final Approver (GM/Manager Unit/VP/EVP/Direktur)",
-      "finalApproverPlaceholder": "Pilih dari karyawan atau ketik nama Final Approver (GM/Manager Unit/VP/EVP/Direktur)...",
+      "finalApproverPlaceholder": "Cari dan pilih Final Approver (Manager ke atas)...",
       "updateData": "Perbarui Data",
       "submit": "Kirim",
       "stepper": {
@@ -5896,7 +5954,7 @@
     "codes": {
       "PKAT_REGION_NOT_FOUND": "Wilayah yang dipilih sudah tidak ada atau tidak aktif. Hapus dari baris aktivitas, lalu simpan kembali.",
       "PKAT_REGION_MASTER_UNAVAILABLE": "Wilayah tidak dapat diperiksa saat ini karena Master Data sedang tidak tersedia. Coba simpan kembali beberapa saat lagi.",
-      "EMPLOYEE_NOT_FOUND":"Karyawan tidak ditemukan. Data tersebut mungkin telah dihapus.",
+      "EMPLOYEE_NOT_FOUND": "Karyawan tidak ditemukan. Data tersebut mungkin telah dihapus.",
       "EMPLOYEE_CODE_ALREADY_EXISTS": "Kode karyawan ini sudah digunakan. Gunakan kode lain.",
       "LOGIN_ACCOUNT_UNAVAILABLE": "Layanan akun login sedang tidak tersedia sehingga karyawan tidak disimpan. Silakan coba lagi sebentar lagi.",
       "LOGIN_ACCOUNT_NOT_CONFIGURED": "Pembuatan akun login belum dikonfigurasi untuk organisasi ini. Silakan hubungi administrator platform.",
@@ -5974,6 +6032,12 @@
       "empty": "Tidak ada perusahaan yang ditemukan.",
       "codePlaceholder": "mis. AIFL-HQ, SUB-001",
       "codeHint": "Kode unik untuk mengidentifikasi perusahaan",
+      "logo": "Logo perusahaan",
+      "logoHint": "Ditampilkan di tengah sampul LHA yang dihasilkan. PNG atau JPEG, maksimal 512 KB.",
+      "logoChoose": "Pilih gambar",
+      "logoRemove": "Hapus logo",
+      "logoErrorType": "Gunakan gambar PNG atau JPEG.",
+      "logoErrorSize": "Ukuran gambar maksimal 512 KB.",
       "namePlaceholder": "mis. PT AIFL Indonesia",
       "nameHint": "Nama perusahaan yang digunakan dalam operasional",
       "legalNamePlaceholder": "mis. PT Astra International Financial Logistics Tbk",
@@ -6200,6 +6264,20 @@
         "address": "Alamat",
         "status": "Status"
       }
+    },
+    "referenceRegion": {
+      "countryPlaceholder": "Pilih negara",
+      "provincePlaceholder": "Pilih provinsi",
+      "cityPlaceholder": "Pilih kabupaten / kota",
+      "cityPlaceholderAll": "Pilih kabupaten / kota (semua provinsi)",
+      "searchPlaceholder": "Cari...",
+      "countryTypePlaceholder": "Ketik nama negara",
+      "provinceTypePlaceholder": "Ketik nama provinsi",
+      "cityTypePlaceholder": "Ketik nama kabupaten / kota",
+      "loadFailed": "Daftar referensi tidak dapat dimuat. Anda tetap dapat mengetik nilainya.",
+      "retry": "Coba lagi",
+      "savedValue": "{value} (nilai tersimpan)",
+      "unlistedHint": "Nilai tersimpan ini tidak ada di daftar referensi. Nilai tetap disimpan apa adanya kecuali Anda mengubahnya."
     },
     "region": {
       "title": "Manajemen Wilayah",
@@ -6683,6 +6761,26 @@
     }
   },
   "siteGenerator": {
+    "company": {
+      "name": "Nama perusahaan",
+      "nameTooltip": "Perusahaan milik klien, ditambahkan ke data master klien. Admin dapat mengubahnya nanti.",
+      "nameError": "Isi {min} sampai {max} karakter.",
+      "type": "Status perusahaan",
+      "typeTooltip": "Posisi perusahaan ini dalam struktur grup klien.",
+      "logo": "Logo perusahaan",
+      "logoTooltip": "Ditampilkan di tengah sampul LHA yang dihasilkan. Opsional. PNG atau JPEG, maksimal 512 KB.",
+      "logoChoose": "Pilih gambar",
+      "logoRemove": "Hapus",
+      "logoErrorType": "Gunakan gambar PNG atau JPEG.",
+      "logoErrorSize": "Ukuran gambar maksimal 512 KB.",
+      "logoAdded": "Logo ditambahkan",
+      "logoNone": "Tanpa logo",
+      "types": {
+        "holding": "Induk (Holding)",
+        "subsidiary": "Anak Perusahaan",
+        "branch": "Cabang"
+      }
+    },
     "regionPreset": {
       "label": "Wilayah awal",
       "tooltip": "Mengisi daftar wilayah awal di Master Data tenant (region_preset). Admin tenant dapat mengubahnya setelahnya.",
@@ -7462,7 +7560,12 @@
       "deleteFailed": "Gagal menghapus laporan.",
       "wordDownloadFailed": "Gagal mengunduh dokumen Word LHA.",
       "loadFailed": "Gagal memuat Laporan Hasil Audit.",
-      "loadFindingsFailed": "Gagal memuat temuan terbaru."
+      "loadFindingsFailed": "Gagal memuat temuan terbaru.",
+      "finalizeBlockedTitle": "LHA belum dapat difinalisasi",
+      "staleTitle": "LHA ini telah diubah oleh pengguna lain",
+      "staleMessage": "Perubahan Anda masih ada di layar ini tetapi belum tersimpan. Muat ulang untuk mengambil versi terbaru; ini akan mengganti perubahan Anda yang belum tersimpan.",
+      "reload": "Muat ulang versi terbaru",
+      "reloadMissing": "LHA ini sudah tidak ada."
     },
     "assignmentLetter": {
       "created": "Surat Tugas berhasil dibuat.",

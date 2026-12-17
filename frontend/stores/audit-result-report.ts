@@ -11,6 +11,7 @@ import { useI18n } from '~/composables/useI18n'
 import { useGlobalModalStore } from '~/stores/global-modal'
 import { useActionTakenReportStore } from '~/stores/action-taken-report'
 import { isLhaApproved } from '~/utils/actionTakenReport'
+import { isAoiApproved } from '~/utils/aoiApproval'
 
 export type FindingCategory = 'Very Significant' | 'Significant' | 'Quite Significant' | 'Not Significant'
 
@@ -50,9 +51,29 @@ const actionPlanHasContent = (p: Partial<ActionPlanItem>) =>
 
 const cloneJson = <T>(v: T): T => JSON.parse(JSON.stringify(v))
 
+const titleKey = (f: Pick<FindingItem, 'title'>) => String(f.title || '').trim().toLowerCase()
+const isManualFinding = (f: FindingItem) => String(f.source || '').trim().toLowerCase() === 'manual'
+const isFieldworkFinding = (f: FindingItem) => !f.sourceCauseId && String(f.source || '').includes('Fieldwork')
+const isAoiFinding = (f: FindingItem) => !!f.sourceCauseId || String(f.source || '').includes('Working Paper')
+
+/**
+ * Index in `existing` of the finding that `detected` refers to: by sourceCauseId first, then by
+ * title for findings that carry no AOI id. `used` indexes are skipped.
+ */
+export const findMatchingFinding = (detected: FindingItem, existing: FindingItem[], used: Set<number> = new Set()): number => {
+  if (detected.sourceCauseId) {
+    const byId = existing.findIndex((f, i) => !used.has(i) && f.sourceCauseId === detected.sourceCauseId)
+    if (byId >= 0) return byId
+  }
+  return existing.findIndex((f, i) =>
+    !used.has(i) && titleKey(f) === titleKey(detected) && (!f.sourceCauseId || !detected.sourceCauseId))
+}
+
 export interface FindingItem {
   /** Stable id from the backend; ATRs are bound to it, so it must be sent back unchanged on save. */
   id?: string
+  /** AOI (working-paper cause) the finding came from; the server matches on it. */
+  sourceCauseId?: string
   title: string
   category: FindingCategory
   action?: string
@@ -80,6 +101,7 @@ export const serializeFinding = (f: FindingItem) => {
   return {
     // Keep the finding id: the ATRs created on approval point at it.
     ...(f.id ? { id: f.id } : {}),
+    ...(f.sourceCauseId ? { sourceCauseId: f.sourceCauseId } : {}),
     title: f.title,
     category: f.category,
     // Legacy single action stays populated for older views.
@@ -372,10 +394,12 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
 
   const isAutoDetecting = ref(false)
 
-  // Local fallback aggregation from Working Paper and Fieldwork stores
-  const getLocalAutoFindings = (targetLetter: string): FindingItem[] => {
+  // Local fallback aggregation from Working Paper and Fieldwork stores. Only approved AOIs may feed
+  // an LHA; `includeUnapproved` is for views that never write into one (auditor dashboard).
+  const getLocalAutoFindings = (targetLetter: string, opts: { includeUnapproved?: boolean } = {}): FindingItem[] => {
     const findings: FindingItem[] = []
     const existingTitles = new Set<string>()
+    const seenCauses = new Set<string>()
 
     const wpStore = useWorkingPaperStore()
     const fwStore = useAuditFieldworkStore()
@@ -412,11 +436,20 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
     }
 
     stCauses.forEach((cause: any, idx: number) => {
+      if (!opts.includeUnapproved && !isAoiApproved(cause)) return
       const cond = (cause.condition || '').trim()
       if (!cond) return
+      // Two AOIs may share a condition text; they are still separate findings.
       const key = cond.toLowerCase()
-      if (existingTitles.has(key)) return
+      if (cause.id ? seenCauses.has(String(cause.id)) : existingTitles.has(key)) return
+      if (cause.id) seenCauses.add(String(cause.id))
       existingTitles.add(key)
+
+      const evidenceNames = (cause.evidences || [])
+        .filter((e: any) => e.kind === 'action')
+        .map((e: any) => e.fileName)
+        .join(', ')
+      const actionEvidence = evidenceNames || (cause.actionEvidence || '').trim()
 
       const recommendations: string[] = Array.isArray(cause.recommendations)
         ? cause.recommendations
@@ -429,7 +462,7 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
         || cause.targetDate?.trim()
         || cause.pic?.trim()
         || cause.finalApprover?.trim()
-        || cause.actionEvidence?.trim()
+        || actionEvidence
       )
       const actionPlans: ActionPlanItem[] = hasEmbeddedPlan
         ? [{
@@ -437,7 +470,7 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
           targetDate: (cause.targetDate || '').trim(),
           pic: (cause.pic || '').trim(),
           finalApprover: (cause.finalApprover || '').trim(),
-          evidence: (cause.actionEvidence || '').trim()
+          evidence: actionEvidence
         }]
         : []
 
@@ -462,6 +495,7 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
       }
 
       findings.push({
+        ...(cause.id ? { sourceCauseId: String(cause.id) } : {}),
         title: cond,
         category: cat,
         action,
@@ -513,10 +547,13 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
     if (findings.length === 0) {
       const existingReport = reportList.value.find(r => r.assignmentLetterId === targetLetter)
       if (existingReport && existingReport.findings && existingReport.findings.length > 0) {
-        return existingReport.findings.map(f => ({
-          ...f,
-          source: (f as any).source || 'Audit Record'
-        }))
+        // AOI-derived findings are left out: no AOI of this letter is currently usable.
+        return existingReport.findings
+          .filter(f => opts.includeUnapproved || !isAoiFinding(f))
+          .map(f => ({
+            ...f,
+            source: f.source || 'Audit Record'
+          }))
       }
     }
 
@@ -536,6 +573,7 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
       })
       if (res && res.data && Array.isArray(res.data.findings) && res.data.findings.length > 0) {
         return res.data.findings.map((f: any) => ({
+          ...(f.sourceCauseId ? { sourceCauseId: f.sourceCauseId } : {}),
           title: f.title,
           category: f.category || 'Significant',
           action: f.action || '',
@@ -582,7 +620,15 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
     }
   }
 
+  // An approved LHA is never updated from AOI changes: the saved status decides.
+  const isEditingApprovedReport = () =>
+    isEditing.value && !!editingId.value && isLhaApproved(reportList.value.find(r => r.id === editingId.value)?.status)
+
   const runAutoDetectFindings = async (mode: 'replace' | 'merge' = 'replace') => {
+    if (isEditingApprovedReport()) {
+      toast.showWarning(t('common.warning'), t('aoiApproval.finding.approvedLhaLocked'))
+      return
+    }
     const targetLetter = reportForm.assignmentLetterId || selectedAssignmentLetter.value
     if (!targetLetter) {
       toast.showWarning(t('common.warning'), t('auditFieldwork.messages.selectAssignmentLetter'))
@@ -594,37 +640,54 @@ export const useAuditResultReportStore = defineStore('audit-result-report', () =
       return
     }
 
-    const existingByTitle = new Map(
-      (reportForm.findings || [])
-        .filter(f => f.id)
-        .map(f => [f.title.trim().toLowerCase(), cloneJson(f)] as const)
-    )
-    // Keep the id and any user-entered rootCause/actionPlans of the finding with the same title.
-    const attachExistingId = (f: FindingItem): FindingItem => {
-      const match = existingByTitle.get(f.title.trim().toLowerCase())
-      if (!match) return { ...f }
-      const merged: FindingItem = match.id ? { ...f, id: match.id } : { ...f }
-      if ((match.rootCause || []).some(rootCauseHasContent)) merged.rootCause = match.rootCause
-      if ((match.actionPlans || []).some(actionPlanHasContent)) {
-        merged.actionPlans = match.actionPlans
-        merged.action = match.action ?? merged.action
+    const current = cloneJson(reportForm.findings || [])
+    const matched = new Map<number, FindingItem>()
+    const used = new Set<number>()
+    const added: FindingItem[] = []
+    for (const d of cloneJson(detected)) {
+      const i = findMatchingFinding(d, current, used)
+      if (i < 0) {
+        added.push(d)
+        continue
       }
-      return merged
+      used.add(i)
+      matched.set(i, d)
     }
 
-    if (mode === 'replace' || !reportForm.findings || reportForm.findings.length === 0) {
-      reportForm.findings = detected.map(attachExistingId)
-    } else {
-      const existing = new Set(reportForm.findings.map(f => f.title.toLowerCase().trim()))
-      detected.forEach((d) => {
-        if (!existing.has(d.title.toLowerCase().trim())) {
-          reportForm.findings.push(attachExistingId(JSON.parse(JSON.stringify(d))))
-          existing.add(d.title.toLowerCase().trim())
-        }
-      })
+    // Keep the id and any user-entered rootCause/actionPlans of the finding being refreshed.
+    const refresh = (old: FindingItem, d: FindingItem): FindingItem => {
+      // Manually added findings are never rewritten.
+      if (isManualFinding(old)) return old
+      // merge only adds: just remember which AOI a legacy finding came from.
+      if (mode === 'merge') return d.sourceCauseId && !old.sourceCauseId ? { ...old, sourceCauseId: d.sourceCauseId } : old
+      const next: FindingItem = old.id ? { ...d, id: old.id } : { ...d }
+      if ((old.rootCause || []).some(rootCauseHasContent)) next.rootCause = old.rootCause
+      if ((old.actionPlans || []).some(actionPlanHasContent)) {
+        next.actionPlans = old.actionPlans
+        next.action = old.action ?? next.action
+      }
+      return next
     }
+
+    let keptAoiCount = 0
+    const result: FindingItem[] = []
+    current.forEach((old, i) => {
+      const d = matched.get(i)
+      if (d) {
+        result.push(refresh(old, d))
+        return
+      }
+      // replace drops only stale fieldwork rows; manual, imported and AOI findings stay.
+      if (mode === 'replace' && isFieldworkFinding(old)) return
+      if (isAoiFinding(old) && !isManualFinding(old)) keptAoiCount++
+      result.push(old)
+    })
+    reportForm.findings = [...result, ...added]
     reportForm.findingsCount = reportForm.findings.length
-    toast.showSuccess(t('toasts.auditResultReport.findingsFilledTitle'), t('toasts.auditResultReport.findingsFilled', { count: detected.length }))
+    // The toaster shows one toast at a time, so the notice about kept findings joins the success message.
+    const filled = t('toasts.auditResultReport.findingsFilled', { count: detected.length })
+    const kept = mode === 'replace' && keptAoiCount > 0 ? ` ${t('aoiApproval.finding.keptUnapproved', { count: keptAoiCount })}` : ''
+    toast.showSuccess(t('toasts.auditResultReport.findingsFilledTitle'), `${filled}${kept}`)
   }
 
   // Actions

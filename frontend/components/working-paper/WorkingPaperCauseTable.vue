@@ -73,11 +73,62 @@
             </template>
 
             <template #evidenceFile-cell="{ row }">
-                <div v-if="row.original.evidenceFile" class="flex items-center gap-1 text-blue-600">
-                    <UIcon name="i-heroicons-paper-clip" />
-                    <span class="text-md truncate max-w-[150px]">{{ row.original.evidenceFile.name }}</span>
+              <div v-if="row.original.evidences?.length" class="space-y-1">
+                <div v-for="evidence in row.original.evidences" :key="evidence.id" class="flex items-center gap-1 text-xs">
+                  <UButton
+                    v-if="canAccessFiles"
+                    color="primary"
+                    variant="link"
+                    size="xs"
+                    icon="i-heroicons-paper-clip"
+                    class="p-0 max-w-[180px]"
+                    :title="evidence.fileName"
+                    :aria-label="t('aoiApproval.evidence.download', { name: evidence.fileName })"
+                    @click="downloadEvidence(row.original.id, evidence)"
+                  >
+                    <span class="truncate">{{ evidence.fileName }}</span>
+                  </UButton>
+                  <span v-else class="truncate max-w-[180px]" :title="evidence.fileName">{{ evidence.fileName }}</span>
                 </div>
-                <span v-else class="text-gray-400">-</span>
+              </div>
+              <div
+                v-else-if="row.original.evidenceFile || row.original.actionEvidence"
+                class="space-y-1 text-xs text-gray-500 break-words"
+              >
+                <div v-if="row.original.evidenceFile">{{ row.original.evidenceFile }}</div>
+                <div v-if="row.original.actionEvidence">{{ row.original.actionEvidence }}</div>
+              </div>
+              <span v-else class="text-gray-400">-</span>
+            </template>
+
+            <template #approvalStatus-cell="{ row }">
+              <div class="space-y-1">
+                <UBadge :color="aoiStatusColor(row.original)" variant="subtle" size="sm">
+                  {{ t(aoiStatusLabelKey(row.original)) }}
+                </UBadge>
+                <p
+                  v-if="aoiStatus(row.original) === 'REJECTED' && row.original.approvalNote"
+                  class="text-xs text-error-600 dark:text-error-400 whitespace-pre-line break-words"
+                >
+                  {{ t('aoiApproval.rejectionNote') }}: {{ row.original.approvalNote }}
+                </p>
+                <UButton
+                  v-if="canWrite && canSubmitAoi(row.original)"
+                  size="xs"
+                  variant="soft"
+                  icon="i-lucide-send"
+                  :label="t('aoiApproval.submit.action')"
+                  @click="store.submitF04ForApproval(row.original)"
+                />
+                <UButton
+                  v-else-if="row.original.canApprove"
+                  size="xs"
+                  variant="soft"
+                  icon="i-lucide-clipboard-check"
+                  :label="t('aoiApproval.inbox.review')"
+                  @click="aoiApprovalStore.reviewing = row.original"
+                />
+              </div>
             </template>
 
             <template #rootCause-cell="{ row }">
@@ -93,21 +144,25 @@
 
             <template #actions-cell="{ row }">
                 <div class="flex gap-2">
-                <UTooltip v-if="canWrite" :text="t('workingPaper.common.edit')">
+                <UTooltip v-if="canWrite" :text="isAoiLocked(row.original) ? t('aoiApproval.locked') : t('workingPaper.common.edit')">
                 <UButton 
                     size="md" 
                     color="warning" 
                     variant="ghost" 
                     icon="i-lucide-edit" 
-                    @click="store.handleEditF04(row.original)" 
+                    :disabled="isAoiLocked(row.original)"
+                    :aria-label="t('workingPaper.common.edit')"
+                    @click="store.requestEditF04(row.original)" 
                 />
                 </UTooltip>
-                <UTooltip v-if="canWrite" :text="t('workingPaper.common.delete')">
+                <UTooltip v-if="canWrite" :text="isAoiLocked(row.original) ? t('aoiApproval.locked') : t('workingPaper.common.delete')">
                 <UButton 
                     size="md" 
                     color="error" 
                     variant="ghost" 
                     icon="i-lucide-trash-2" 
+                    :disabled="isAoiLocked(row.original)"
+                    :aria-label="t('workingPaper.common.delete')"
                     @click="store.handleDeleteF04(row.original.id)" 
                 />
                 </UTooltip>
@@ -122,11 +177,28 @@
 import { onMounted } from 'vue'
 import { useRbac } from '~/composables/useRbac'
 import { useWorkingPaperStore } from '~/stores/working-paper'
+import { useAoiApprovalStore } from '~/stores/aoi-approval'
 import { useI18n } from '~/composables/useI18n'
+import { useToastNotification } from '~/components/shared/ToastNotification.vue'
+import type { AoiEvidence } from '~/types/audit'
+import { aoiStatus, aoiStatusColor, aoiStatusLabelKey, canSubmitAoi, downloadAoiEvidence, isAoiLocked } from '~/utils/aoiApproval'
+import { extractErrorMessage, parseBlobErrorBody } from '~/utils/error'
 
 const { t } = useI18n()
-const { canWrite } = useRbac()
+const { canWrite, canAccessFiles } = useRbac()
 const store = useWorkingPaperStore()
+const aoiApprovalStore = useAoiApprovalStore()
+const toast = useToastNotification()
+
+const downloadEvidence = async (causeId: string | undefined, evidence: AoiEvidence) => {
+  if (!causeId) return
+  try {
+    await downloadAoiEvidence(causeId, evidence)
+  } catch (error) {
+    const detail = extractErrorMessage(await parseBlobErrorBody(error), t('aoiApproval.evidence.downloadFailed'))
+    toast.showError(t('aoiApproval.evidence.downloadFailed'), detail)
+  }
+}
 
 const getRiskLevelColor = (level?: string) => {
   const num = String(level || '').replace(/^level\s*/i, '').trim()
